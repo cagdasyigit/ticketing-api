@@ -1,0 +1,49 @@
+spring:
+  application:
+    name: ticketing-api
+  datasource:
+    url: jdbc:h2:file:./data/ticketing;DB_CLOSE_ON_EXIT=FALSE
+    driver-class-name: org.h2.Driver
+    username: sa
+    password: ""
+  jpa:
+    hibernate:
+      ddl-auto: validate
+    open-in-view: false
+    properties:
+      hibernate:
+        jdbc:
+          time_zone: UTC
+  flyway:
+    locations: classpath:db/migration
+
+app:
+  security:
+    jwt:
+      # DEV ONLY. Override with the JWT_SECRET environment variable in any real deployment.
+      # Base64-encoded, must decode to at least 32 bytes (HS256).
+      secret: ${JWT_SECRET:ZGV2LW9ubHktc2VjcmV0LWRvLW5vdC11c2UtaW4tcHJvZHVjdGlvbi0xMjM0NTY=}
+      issuer: https://api.ticketing.example
+      audience: ticketing-api
+      access-ttl: 15m
+      refresh-ttl: 7d
+      clock-skew: 30s
+    rate-limit:
+      enabled: true
+      max-keys: 10000
+      sweep-interval: PT1M
+      rules:
+        login:
+          path: /api/auth/login
+          capacity: 5
+          period: 1m
+        register:
+          path: /api/auth/register
+          capacity: 3
+          period: 1h
+        refresh:
+          path: /api/auth/refresh
+          capacity: 10
+          period: 1m
+  seed:
+    enabled: true

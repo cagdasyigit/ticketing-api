@@ -1,0 +1,24 @@
+spring:
+  datasource:
+    url: jdbc:h2:mem:ticketing;DB_CLOSE_DELAY=-1
+    driver-class-name: org.h2.Driver
+    username: sa
+    password: ""
+
+app:
+  security:
+    jwt:
+      # Test-only key; never used outside the test profile.
+      secret: dGVzdC1vbmx5LXNlY3JldC1kby1ub3QtdXNlLWluLXByb2R1Y3Rpb24tYWJjZGVm
+    rate-limit:
+      # High limits by default so flow tests are not throttled; the rate limit test
+      # overrides the login capacity to a small value.
+      rules:
+        login:
+          capacity: 1000
+        register:
+          capacity: 1000
+        refresh:
+          capacity: 1000
+  seed:
+    enabled: false
