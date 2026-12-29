@@ -17,13 +17,17 @@ import jakarta.servlet.http.HttpServletResponse;
 
 /**
  * Applies the configured per-route buckets to the request's client address.
- * <p>
- * Not a Spring bean on purpose: filters registered in the servlet container are invoked twice
- * if they are also added to the security filter chain. It is instantiated by
- * {@code SecurityConfig} and placed before bearer-token authentication so that throttling
+ *
+ * Not a Spring bean on purpose: filters registered in the servlet container are
+ * invoked
+ * twice if they are also added to the security filter chain. It is instantiated
+ * by
+ * {@code SecurityConfig} and placed before bearer-token authentication so that
+ * throttling
  * happens before any credential or signature validation work.
- * <p>
- * A throttled request is logged at WARN but <em>not</em> audited: otherwise an attacker could
+ *
+ * A throttled request is logged at WARN but not audited: otherwise an attacker
+ * could
  * inflate the audit table by flooding a throttled endpoint.
  */
 public class RateLimitFilter extends OncePerRequestFilter {
@@ -51,13 +55,13 @@ public class RateLimitFilter extends OncePerRequestFilter {
 			return;
 		}
 
-		RateLimitProperties.Rule rule = properties.ruleFor(request.getRequestURI());
+		RateLimitProperties.Rule rule = properties.ruleFor(request.getMethod(), request.getRequestURI());
 		if (rule == null) {
 			filterChain.doFilter(request, response);
 			return;
 		}
 
-		String key = rule.getPath() + "|" + request.getRemoteAddr();
+		String key = request.getMethod() + "|" + rule.getPath() + "|" + request.getRemoteAddr();
 		Decision decision = rateLimiter.tryAcquire(key, rule.getCapacity(), rule.getPeriod());
 		if (decision.allowed()) {
 			filterChain.doFilter(request, response);
@@ -69,7 +73,7 @@ public class RateLimitFilter extends OncePerRequestFilter {
 		response.setHeader(HttpHeaders.RETRY_AFTER, Long.toString(decision.retryAfterSeconds()));
 		problemDetailWriter.write(response, problemDetailWriter.problem(ErrorCode.RATE_LIMIT_EXCEEDED,
 				"Rate limit exceeded for this endpoint. Retry after %d seconds."
-					.formatted(decision.retryAfterSeconds()),
+						.formatted(decision.retryAfterSeconds()),
 				request));
 	}
 

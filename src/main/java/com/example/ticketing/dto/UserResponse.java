@@ -6,7 +6,7 @@ import java.util.UUID;
 
 import org.jspecify.annotations.Nullable;
 
-import com.example.ticketing.domain.Role;
+import com.example.ticketing.enums.Role;
 import com.example.ticketing.domain.User;
 
 /** Outbound view of a user. Never exposes the password hash. */

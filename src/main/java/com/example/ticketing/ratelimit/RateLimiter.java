@@ -11,15 +11,19 @@ import org.springframework.stereotype.Component;
 
 /**
  * In-memory token bucket limiter, keyed by (route, client address).
- * <p>
- * Deliberately dependency-free: state lives in a {@link ConcurrentHashMap}, updated atomically
- * inside {@code compute()}, so no lock is held across the refill calculation. Memory is bounded
+ *
+ * Deliberately dependency-free: state lives in a {@link ConcurrentHashMap},
+ * updated atomically
+ * inside {@code compute()}, so no lock is held across the refill calculation.
+ * Memory is bounded
  * by two mechanisms instead of a cache library:
- * <ul>
- * <li>a scheduled {@link #sweep()} drops buckets that have refilled to full capacity, and</li>
- * <li>a hard {@code maxKeys} guard sweeps on demand and, if still full, refuses new keys.</li>
- * </ul>
- * Scope: single instance. A multi-instance deployment would need shared state (e.g. Redis);
+ * - a scheduled {@link #sweep()} drops buckets that have refilled to full
+ * capacity, and
+ * - a hard {@code maxKeys} guard sweeps on demand and, if still full, refuses
+ * new keys.
+ *
+ * Scope: single instance. A multi-instance deployment would need shared state
+ * (e.g. Redis);
  * see ADR 0002.
  */
 @Component

@@ -15,8 +15,8 @@ import org.springframework.transaction.annotation.Transactional;
 
 import com.example.ticketing.audit.AuditService;
 import com.example.ticketing.config.JwtProperties;
-import com.example.ticketing.domain.AuditAction;
-import com.example.ticketing.domain.Role;
+import com.example.ticketing.enums.AuditAction;
+import com.example.ticketing.enums.Role;
 import com.example.ticketing.domain.User;
 import com.example.ticketing.dto.ClientRequestContext;
 import com.example.ticketing.dto.LoginRequest;
@@ -25,6 +25,7 @@ import com.example.ticketing.dto.RegisterRequest;
 import com.example.ticketing.dto.TokenResponse;
 import com.example.ticketing.exception.BadRequestException;
 import com.example.ticketing.exception.ConflictException;
+import com.example.ticketing.exception.ErrorCode;
 import com.example.ticketing.exception.InvalidCredentialsException;
 import com.example.ticketing.exception.InvalidRefreshTokenException;
 import com.example.ticketing.repository.UserRepository;
@@ -73,16 +74,15 @@ public class AuthService {
 		Set<Role> roles = Set.of(resolveSelfAssignableRole(request.role()));
 
 		if (userRepository.existsByEmail(email)) {
-			throw new ConflictException("Email is already registered");
+			throw new ConflictException(ErrorCode.EMAIL_ALREADY_REGISTERED, "Email is already registered");
 		}
 
 		User user = User.register(email, passwordEncoder.encode(request.password()), roles, clock.instant());
 		try {
 			userRepository.saveAndFlush(user);
-		}
-		catch (DataIntegrityViolationException ex) {
+		} catch (DataIntegrityViolationException ex) {
 			// Lost the race against a concurrent registration for the same email.
-			throw new ConflictException("Email is already registered");
+			throw new ConflictException(ErrorCode.EMAIL_ALREADY_REGISTERED, "Email is already registered");
 		}
 
 		auditService.record(user.getId(), AuditAction.USER_REGISTERED, RESOURCE_TYPE_USER, user.getId().toString(),
@@ -92,8 +92,10 @@ public class AuthService {
 
 	/**
 	 * Delegates credential checking to {@link AuthenticationManager} /
-	 * {@code DaoAuthenticationProvider}: besides BCrypt verification it performs a dummy hash
-	 * check for unknown emails, so response time does not reveal whether an account exists.
+	 * {@code DaoAuthenticationProvider}: besides BCrypt verification it performs a
+	 * dummy hash
+	 * check for unknown emails, so response time does not reveal whether an account
+	 * exists.
 	 */
 	@Transactional
 	public TokenResponse login(LoginRequest request, ClientRequestContext context) {
@@ -102,8 +104,7 @@ public class AuthService {
 		try {
 			authenticationManager.authenticate(
 					UsernamePasswordAuthenticationToken.unauthenticated(email, request.password()));
-		}
-		catch (AuthenticationException ex) {
+		} catch (AuthenticationException ex) {
 			auditService.record(null, AuditAction.LOGIN_FAILED, RESOURCE_TYPE_USER, email, context);
 			throw new InvalidCredentialsException();
 		}
@@ -134,7 +135,10 @@ public class AuthService {
 				jwtProperties.getAccessTtl().toSeconds(), jwtProperties.getRefreshTtl().toSeconds());
 	}
 
-	/** Self-registration can never mint an ADMIN; elevating a user is an out-of-band operation. */
+	/**
+	 * Self-registration can never mint an ADMIN; elevating a user is an out-of-band
+	 * operation.
+	 */
 	private static Role resolveSelfAssignableRole(Role requested) {
 		if (requested == null) {
 			return Role.CUSTOMER;

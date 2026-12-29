@@ -13,6 +13,7 @@ import org.springframework.http.HttpStatusCode;
 import org.springframework.http.MediaType;
 import org.springframework.http.ProblemDetail;
 import org.springframework.http.ResponseEntity;
+import org.springframework.orm.ObjectOptimisticLockingFailureException;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.core.AuthenticationException;
 import org.springframework.validation.FieldError;
@@ -40,12 +41,13 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
 	ResponseEntity<ProblemDetail> handleApiException(ApiException ex, HttpServletRequest request) {
 		ProblemDetail problem = problemDetailWriter.problem(ex.errorCode(), ex.getMessage(), request);
 		return ResponseEntity.status(ex.errorCode().status())
-			.contentType(MediaType.APPLICATION_PROBLEM_JSON)
-			.body(problem);
+				.contentType(MediaType.APPLICATION_PROBLEM_JSON)
+				.body(problem);
 	}
 
 	/**
-	 * Bean Validation failures: keep the standard 400, but expose a stable {@code code} and a
+	 * Bean Validation failures: keep the standard 400, but expose a stable
+	 * {@code code} and a
 	 * flat {@code errors} array so clients do not have to parse prose.
 	 */
 	@Override
@@ -58,12 +60,12 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
 		problem.setProperty("code", errorCode.name());
 
 		List<Map<String, String>> errors = ex.getBindingResult()
-			.getFieldErrors()
-			.stream()
-			.sorted(Comparator.comparing(FieldError::getField))
-			.map(error -> Map.of("field", error.getField(), "message",
-					error.getDefaultMessage() != null ? error.getDefaultMessage() : "invalid"))
-			.toList();
+				.getFieldErrors()
+				.stream()
+				.sorted(Comparator.comparing(FieldError::getField))
+				.map(error -> Map.of("field", error.getField(), "message",
+						error.getDefaultMessage() != null ? error.getDefaultMessage() : "invalid"))
+				.toList();
 		problem.setProperty("errors", errors);
 
 		if (request instanceof ServletWebRequest servletWebRequest) {
@@ -75,12 +77,29 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
 
 	/**
 	 * Security exceptions must keep travelling up to Spring Security's
-	 * {@code ExceptionTranslationFilter}; it turns them into 401/403 using the configured
+	 * {@code ExceptionTranslationFilter}; it turns them into 401/403 using the
+	 * configured
 	 * entry point and access denied handler. Handling them here would yield a 500.
 	 */
 	@ExceptionHandler({ AccessDeniedException.class, AuthenticationException.class })
 	void rethrowSecurityException(RuntimeException ex) {
 		throw ex;
+	}
+
+	/**
+	 * Optimistic locking: two writers loaded the same row and the second one lost.
+	 * The client
+	 * should re-read and retry, so this is a 409 with a retryable code, not a 500.
+	 */
+	@ExceptionHandler(ObjectOptimisticLockingFailureException.class)
+	ResponseEntity<ProblemDetail> handleOptimisticLock(ObjectOptimisticLockingFailureException ex,
+			HttpServletRequest request) {
+		log.warn("Optimistic lock conflict on {} {}", request.getMethod(), request.getRequestURI());
+		ProblemDetail problem = problemDetailWriter.problem(ErrorCode.CONCURRENT_MODIFICATION,
+				ErrorCode.CONCURRENT_MODIFICATION.title(), request);
+		return ResponseEntity.status(ErrorCode.CONCURRENT_MODIFICATION.status())
+				.contentType(MediaType.APPLICATION_PROBLEM_JSON)
+				.body(problem);
 	}
 
 	/** Catch-all: log the cause, never leak internals to the client. */
@@ -90,8 +109,8 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
 		ProblemDetail problem = problemDetailWriter.problem(ErrorCode.INTERNAL_ERROR, ErrorCode.INTERNAL_ERROR.title(),
 				request);
 		return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
-			.contentType(MediaType.APPLICATION_PROBLEM_JSON)
-			.body(problem);
+				.contentType(MediaType.APPLICATION_PROBLEM_JSON)
+				.body(problem);
 	}
 
 }

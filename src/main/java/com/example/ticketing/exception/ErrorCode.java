@@ -5,8 +5,10 @@ import java.util.Locale;
 import org.springframework.http.HttpStatus;
 
 /**
- * Stable, machine-readable error catalogue. {@code code} is the contract clients switch on;
- * the HTTP status and title are derived from it so a code can never drift from its status.
+ * Stable, machine-readable error catalogue. {@code code} is the contract
+ * clients switch on;
+ * the HTTP status and title are derived from it so a code can never drift from
+ * its status.
  */
 public enum ErrorCode {
 
@@ -20,8 +22,11 @@ public enum ErrorCode {
 	ACCESS_DENIED(HttpStatus.FORBIDDEN, "Access denied"),
 
 	USER_NOT_FOUND(HttpStatus.NOT_FOUND, "User not found"),
+	EVENT_NOT_FOUND(HttpStatus.NOT_FOUND, "Event not found"),
 
 	EMAIL_ALREADY_REGISTERED(HttpStatus.CONFLICT, "Email is already registered"),
+	EVENT_ALREADY_PUBLISHED(HttpStatus.CONFLICT, "Event is already published"),
+	CONCURRENT_MODIFICATION(HttpStatus.CONFLICT, "Concurrent modification"),
 
 	RATE_LIMIT_EXCEEDED(HttpStatus.TOO_MANY_REQUESTS, "Too many requests"),
 

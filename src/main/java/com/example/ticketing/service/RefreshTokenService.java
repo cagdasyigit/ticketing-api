@@ -14,7 +14,7 @@ import org.springframework.stereotype.Service;
 
 import com.example.ticketing.audit.AuditService;
 import com.example.ticketing.config.JwtProperties;
-import com.example.ticketing.domain.AuditAction;
+import com.example.ticketing.enums.AuditAction;
 import com.example.ticketing.domain.RefreshToken;
 import com.example.ticketing.domain.User;
 import com.example.ticketing.dto.ClientRequestContext;
@@ -24,14 +24,19 @@ import com.example.ticketing.repository.UserRepository;
 
 /**
  * Issues and rotates opaque refresh tokens.
- * <p>
- * A raw token is 256 random bits, so a plain SHA-256 is the right storage hash: brute forcing
- * it is infeasible and, unlike BCrypt, it is deterministic - which is what allows the atomic
+ *
+ * A raw token is 256 random bits, so a plain SHA-256 is the right storage hash:
+ * brute forcing
+ * it is infeasible and, unlike BCrypt, it is deterministic - which is what
+ * allows the atomic
  * {@code where token_hash = ? and revoked_at is null} rotation lookup.
- * <p>
- * Note there is no {@code @Transactional} here on purpose. Rotation must not happen inside one
- * transaction: when reuse is detected we revoke the whole token family and then throw, and a
- * surrounding transaction would roll the revocation back. Each repository call below is its
+ *
+ * Note there is no {@code @Transactional} here on purpose. Rotation must not
+ * happen inside one
+ * transaction: when reuse is detected we revoke the whole token family and then
+ * throw, and a
+ * surrounding transaction would roll the revocation back. Each repository call
+ * below is its
  * own transaction instead.
  */
 @Service
@@ -73,8 +78,10 @@ public class RefreshTokenService {
 	}
 
 	/**
-	 * Exchanges a valid refresh token for a new one inside the same family. The presented token
-	 * is revoked atomically; presenting an already-revoked token is treated as a leak and
+	 * Exchanges a valid refresh token for a new one inside the same family. The
+	 * presented token
+	 * is revoked atomically; presenting an already-revoked token is treated as a
+	 * leak and
 	 * revokes every token of the family.
 	 */
 	public RotatedRefreshToken rotate(String rawRefreshToken, ClientRequestContext context) {
@@ -82,7 +89,7 @@ public class RefreshTokenService {
 		String tokenHash = hash(rawRefreshToken);
 
 		RefreshToken current = refreshTokenRepository.findByTokenHash(tokenHash)
-			.orElseThrow(InvalidRefreshTokenException::new);
+				.orElseThrow(InvalidRefreshTokenException::new);
 
 		if (current.isRevoked()) {
 			revokeFamilyAndAudit(current, now, context);
@@ -95,7 +102,8 @@ public class RefreshTokenService {
 		String newRawToken = generateRawToken();
 		String newTokenHash = hash(newRawToken);
 
-		// Only one concurrent request can flip the row from active to revoked; the loser
+		// Only one concurrent request can flip the row from active to revoked; the
+		// loser
 		// observes 0 updated rows and is treated as reuse.
 		int revoked = refreshTokenRepository.revokeIfActive(tokenHash, now, newTokenHash);
 		if (revoked != 1) {
@@ -126,10 +134,9 @@ public class RefreshTokenService {
 	static String hash(String rawToken) {
 		try {
 			byte[] digest = MessageDigest.getInstance("SHA-256")
-				.digest(rawToken.getBytes(StandardCharsets.UTF_8));
+					.digest(rawToken.getBytes(StandardCharsets.UTF_8));
 			return HexFormat.of().formatHex(digest);
-		}
-		catch (NoSuchAlgorithmException ex) {
+		} catch (NoSuchAlgorithmException ex) {
 			throw new IllegalStateException("SHA-256 is required by the JLS", ex);
 		}
 	}

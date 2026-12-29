@@ -4,9 +4,11 @@ import java.time.Duration;
 
 /**
  * Immutable token bucket state for one (route, client) pair.
- * <p>
- * Refill is continuous: {@code capacity} tokens accumulate over {@code period}. A bucket that
- * has refilled back to capacity is indistinguishable from one that never existed, which is
+ *
+ * Refill is continuous: {@code capacity} tokens accumulate over {@code period}.
+ * A bucket that
+ * has refilled back to capacity is indistinguishable from one that never
+ * existed, which is
  * what makes {@link #isFullAt(long)} a correct eviction predicate.
  */
 record Bucket(double tokens, long lastRefillMillis, int capacity, long periodMillis) {

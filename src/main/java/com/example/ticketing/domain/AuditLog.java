@@ -5,6 +5,8 @@ import java.util.UUID;
 
 import org.jspecify.annotations.Nullable;
 
+import com.example.ticketing.enums.AuditAction;
+
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
@@ -13,8 +15,10 @@ import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 
 /**
- * Security-relevant event trail. Deliberately has no foreign key to {@code users} so that
- * entries survive user deletion and cannot be rewritten through the user aggregate.
+ * Security-relevant event trail. Deliberately has no foreign key to
+ * {@code users} so that
+ * entries survive user deletion and cannot be rewritten through the user
+ * aggregate.
  */
 @Entity
 @Table(name = "audit_logs")

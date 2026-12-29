@@ -1,4 +1,4 @@
-package com.example.ticketing.domain;
+package com.example.ticketing.enums;
 
 public enum Role {
 	ADMIN,

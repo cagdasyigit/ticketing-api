@@ -11,24 +11,26 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
-import com.example.ticketing.domain.AuditAction;
+import com.example.ticketing.enums.AuditAction;
 import com.example.ticketing.domain.AuditLog;
 import com.example.ticketing.dto.ClientRequestContext;
 import com.example.ticketing.repository.AuditLogRepository;
 
 /**
  * Writes the security audit trail.
- * <p>
+ *
  * Design points:
- * <ul>
- * <li>{@code REQUIRES_NEW}: the entry is committed independently, so it survives a rollback
- * of the business transaction and, more importantly, is written for failures (e.g. a failed
- * login) that have no successful business transaction at all.</li>
- * <li>Fail-open: an audit write failure is logged and swallowed. Losing an audit row is bad,
- * but refusing to let a user log in because the audit table is unavailable is worse for
- * availability; the failure is loud in the logs.</li>
- * <li>Never receives secrets — callers pass identifiers only.</li>
- * </ul>
+ * - {@code REQUIRES_NEW}: the entry is committed independently, so it survives
+ * a rollback of
+ * the business transaction and, more importantly, is written for failures (e.g.
+ * a failed
+ * login) that have no successful business transaction at all.
+ * - Fail-open: an audit write failure is logged and swallowed. Losing an audit
+ * row is bad, but
+ * refusing to let a user log in because the audit table is unavailable is worse
+ * for
+ * availability; the failure is loud in the logs.
+ * - Never receives secrets — callers pass identifiers only.
  */
 @Service
 public class AuditService {
@@ -58,8 +60,7 @@ public class AuditService {
 			AuditLog entry = AuditLog.of(actorId, action, resourceType, truncate(resourceId, MAX_RESOURCE_ID_LENGTH),
 					truncate(context.ip(), MAX_IP_LENGTH), truncate(context.userAgent(), MAX_USER_AGENT_LENGTH), now);
 			auditLogRepository.saveAndFlush(entry);
-		}
-		catch (RuntimeException ex) {
+		} catch (RuntimeException ex) {
 			log.warn("Audit write failed: action={} resourceType={}", action, resourceType, ex);
 		}
 	}

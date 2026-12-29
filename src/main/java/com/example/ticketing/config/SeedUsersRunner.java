@@ -12,7 +12,7 @@ import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Component;
 
-import com.example.ticketing.domain.Role;
+import com.example.ticketing.enums.Role;
 import com.example.ticketing.domain.User;
 import com.example.ticketing.repository.UserRepository;
 

@@ -5,7 +5,7 @@ import java.util.UUID;
 
 import org.springframework.data.jpa.repository.JpaRepository;
 
-import com.example.ticketing.domain.AuditAction;
+import com.example.ticketing.enums.AuditAction;
 import com.example.ticketing.domain.AuditLog;
 
 public interface AuditLogRepository extends JpaRepository<AuditLog, UUID> {

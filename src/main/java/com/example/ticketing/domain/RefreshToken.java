@@ -12,11 +12,14 @@ import jakarta.persistence.ManyToOne;
 import jakarta.persistence.Table;
 
 /**
- * Opaque refresh token. Only the SHA-256 hash of the raw token is persisted; the raw
+ * Opaque refresh token. Only the SHA-256 hash of the raw token is persisted;
+ * the raw
  * value exists exclusively in the response returned to the client.
- * <p>
- * Tokens issued from the same login share a {@code familyId}. Rotating a token revokes the
- * old row and links it to its successor; presenting a revoked token proves the token
+ *
+ * Tokens issued from the same login share a {@code familyId}. Rotating a token
+ * revokes the
+ * old row and links it to its successor; presenting a revoked token proves the
+ * token
  * leaked, so the entire family is revoked.
  */
 @Entity

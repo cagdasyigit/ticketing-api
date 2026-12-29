@@ -11,6 +11,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
 import com.example.ticketing.dto.UserResponse;
+import com.example.ticketing.exception.ErrorCode;
 import com.example.ticketing.exception.ResourceNotFoundException;
 import com.example.ticketing.repository.UserRepository;
 
@@ -39,8 +40,8 @@ public class UserController {
 
 	private UserResponse find(UUID id) {
 		return userRepository.findById(id)
-			.map(UserResponse::from)
-			.orElseThrow(() -> new ResourceNotFoundException("User not found"));
+				.map(UserResponse::from)
+				.orElseThrow(() -> new ResourceNotFoundException(ErrorCode.USER_NOT_FOUND, "User not found"));
 	}
 
 }

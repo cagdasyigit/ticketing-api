@@ -22,7 +22,7 @@ import org.springframework.security.oauth2.server.resource.authentication.JwtAut
 
 import com.example.ticketing.config.JwtConfig;
 import com.example.ticketing.config.JwtProperties;
-import com.example.ticketing.domain.Role;
+import com.example.ticketing.enums.Role;
 import com.example.ticketing.domain.User;
 
 import static org.assertj.core.api.Assertions.assertThat;

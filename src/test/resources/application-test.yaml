@@ -20,5 +20,9 @@ app:
           capacity: 1000
         refresh:
           capacity: 1000
+        event-create:
+          capacity: 1000
+        event-public:
+          capacity: 1000
   seed:
     enabled: false

@@ -12,19 +12,22 @@ public class RateLimitProperties {
 	private boolean enabled = true;
 
 	/**
-	 * Upper bound on tracked (route, client) buckets. When reached, a sweep is forced; if the
-	 * map is still full, new keys are refused rather than allowing unbounded memory growth.
+	 * Upper bound on tracked (route, client) buckets. When reached, a sweep is
+	 * forced; if the
+	 * map is still full, new keys are refused rather than allowing unbounded memory
+	 * growth.
 	 */
 	private int maxKeys = 10_000;
 
 	private Map<String, Rule> rules = new LinkedHashMap<>();
 
-	public Rule ruleFor(String requestPath) {
+	public Rule ruleFor(String httpMethod, String requestPath) {
 		return rules.values()
-			.stream()
-			.filter(rule -> requestPath.equals(rule.getPath()))
-			.findFirst()
-			.orElse(null);
+				.stream()
+				.filter(rule -> requestPath.equals(rule.getPath()))
+				.filter(rule -> rule.getMethod() == null || rule.getMethod().equalsIgnoreCase(httpMethod))
+				.findFirst()
+				.orElse(null);
 	}
 
 	public boolean isEnabled() {
@@ -53,6 +56,12 @@ public class RateLimitProperties {
 
 	public static class Rule {
 
+		/**
+		 * Optional HTTP method; when absent the rule applies to every method on the
+		 * path.
+		 */
+		private String method;
+
 		private String path;
 
 		/** Bucket size: number of requests allowed in a burst. */
@@ -60,6 +69,14 @@ public class RateLimitProperties {
 
 		/** Time to refill a completely empty bucket. */
 		private Duration period;
+
+		public String getMethod() {
+			return method;
+		}
+
+		public void setMethod(String method) {
+			this.method = method;
+		}
 
 		public String getPath() {
 			return path;

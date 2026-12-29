@@ -16,6 +16,10 @@ spring:
           time_zone: UTC
   flyway:
     locations: classpath:db/migration
+  data:
+    web:
+      pageable:
+        max-page-size: 100
 
 app:
   security:
@@ -34,16 +38,29 @@ app:
       sweep-interval: PT1M
       rules:
         login:
+          method: POST
           path: /api/auth/login
           capacity: 5
           period: 1m
         register:
+          method: POST
           path: /api/auth/register
           capacity: 3
           period: 1h
         refresh:
+          method: POST
           path: /api/auth/refresh
           capacity: 10
+          period: 1m
+        event-create:
+          method: POST
+          path: /api/events
+          capacity: 30
+          period: 1m
+        event-public:
+          method: GET
+          path: /api/events/public
+          capacity: 60
           period: 1m
   seed:
     enabled: true

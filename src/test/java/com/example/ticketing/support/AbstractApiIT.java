@@ -1,0 +1,141 @@
+package com.example.ticketing.support;
+
+import java.time.Clock;
+import java.time.Instant;
+import java.time.temporal.ChronoUnit;
+import java.util.Map;
+import java.util.Set;
+
+import org.junit.jupiter.api.BeforeEach;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.MediaType;
+import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.test.context.ActiveProfiles;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.MvcResult;
+import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
+
+import com.example.ticketing.enums.Role;
+import com.example.ticketing.domain.User;
+import com.example.ticketing.repository.AuditLogRepository;
+import com.example.ticketing.repository.EventDraftRepository;
+import com.example.ticketing.repository.EventRepository;
+import com.example.ticketing.repository.RefreshTokenRepository;
+import com.example.ticketing.repository.UserRepository;
+
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.json.JsonMapper;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
+
+/**
+ * Shared fixture for the MockMvc integration tests: database reset, user
+ * seeding with a known
+ * password, token acquisition through the real login endpoint and small request
+ * helpers.
+ */
+@SpringBootTest
+@AutoConfigureMockMvc
+@ActiveProfiles("test")
+public abstract class AbstractApiIT {
+
+    protected static final String PASSWORD = "Password123!";
+
+    @Autowired
+    protected MockMvc mockMvc;
+
+    @Autowired
+    protected JsonMapper jsonMapper;
+
+    @Autowired
+    protected UserRepository userRepository;
+
+    @Autowired
+    protected RefreshTokenRepository refreshTokenRepository;
+
+    @Autowired
+    protected AuditLogRepository auditLogRepository;
+
+    @Autowired
+    protected EventRepository eventRepository;
+
+    @Autowired
+    protected EventDraftRepository eventDraftRepository;
+
+    @Autowired
+    protected PasswordEncoder passwordEncoder;
+
+    @Autowired
+    protected Clock clock;
+
+    @BeforeEach
+    protected void resetDatabase() {
+        eventDraftRepository.deleteAll();
+        eventRepository.deleteAll();
+        refreshTokenRepository.deleteAll();
+        auditLogRepository.deleteAll();
+        userRepository.deleteAll();
+    }
+
+    protected User saveUser(String email, Role role) {
+        return userRepository.save(User.register(email, passwordEncoder.encode(PASSWORD), Set.of(role),
+                clock.instant()));
+    }
+
+    protected String accessToken(String email) throws Exception {
+        MvcResult result = mockMvc
+                .perform(post("/api/auth/login").contentType(MediaType.APPLICATION_JSON)
+                        .content(jsonMapper.writeValueAsString(Map.of("email", email, "password", PASSWORD))))
+                .andReturn();
+        assertThat(result.getResponse().getStatus()).isEqualTo(200);
+        return body(result).get("accessToken").asString();
+    }
+
+    protected MvcResult postJson(String path, Object payload, String bearerToken) throws Exception {
+        return perform(post(path), payload, bearerToken);
+    }
+
+    protected MvcResult putJson(String path, Object payload, String bearerToken) throws Exception {
+        return perform(put(path), payload, bearerToken);
+    }
+
+    protected MvcResult postWithoutBody(String path, String bearerToken) throws Exception {
+        MockHttpServletRequestBuilder request = post(path);
+        if (bearerToken != null) {
+            request.header(HttpHeaders.AUTHORIZATION, "Bearer " + bearerToken);
+        }
+        return mockMvc.perform(request).andReturn();
+    }
+
+    protected MvcResult getAs(String path, String bearerToken) throws Exception {
+        MockHttpServletRequestBuilder request = get(path);
+        if (bearerToken != null) {
+            request.header(HttpHeaders.AUTHORIZATION, "Bearer " + bearerToken);
+        }
+        return mockMvc.perform(request).andReturn();
+    }
+
+    protected JsonNode body(MvcResult result) throws Exception {
+        return jsonMapper.readTree(result.getResponse().getContentAsString());
+    }
+
+    private MvcResult perform(MockHttpServletRequestBuilder request, Object payload, String bearerToken)
+            throws Exception {
+        request.contentType(MediaType.APPLICATION_JSON).content(jsonMapper.writeValueAsString(payload));
+        if (bearerToken != null) {
+            request.header(HttpHeaders.AUTHORIZATION, "Bearer " + bearerToken);
+        }
+        return mockMvc.perform(request).andReturn();
+    }
+
+    protected static Instant inDays(int days) {
+        return Instant.now().plusSeconds(days * 86_400L).truncatedTo(ChronoUnit.SECONDS);
+    }
+
+}

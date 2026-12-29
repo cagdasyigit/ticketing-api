@@ -18,11 +18,13 @@ import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
 
-import com.example.ticketing.domain.AuditAction;
+import com.example.ticketing.enums.AuditAction;
 import com.example.ticketing.domain.AuditLog;
 import com.example.ticketing.domain.RefreshToken;
 import com.example.ticketing.domain.User;
 import com.example.ticketing.repository.AuditLogRepository;
+import com.example.ticketing.repository.EventDraftRepository;
+import com.example.ticketing.repository.EventRepository;
 import com.example.ticketing.repository.RefreshTokenRepository;
 import com.example.ticketing.repository.UserRepository;
 
@@ -53,8 +55,16 @@ class AuthFlowIT {
 	@Autowired
 	private AuditLogRepository auditLogRepository;
 
+	@Autowired
+	private EventRepository eventRepository;
+
+	@Autowired
+	private EventDraftRepository eventDraftRepository;
+
 	@BeforeEach
 	void resetDatabase() {
+		eventDraftRepository.deleteAll();
+		eventRepository.deleteAll();
 		refreshTokenRepository.deleteAll();
 		userRepository.deleteAll();
 		auditLogRepository.deleteAll();
@@ -73,7 +83,7 @@ class AuthFlowIT {
 		assertThat(body.has("password")).isFalse();
 		assertThat(body.has("passwordHash")).isFalse();
 		assertThat(result.getResponse().getHeader(HttpHeaders.LOCATION))
-			.isEqualTo("/api/users/" + body.get("id").asString());
+				.isEqualTo("/api/users/" + body.get("id").asString());
 
 		User stored = userRepository.findByEmail("new@example.com").orElseThrow();
 		assertThat(stored.getPasswordHash()).startsWith("$2a$12$").doesNotContain("Password123!");
@@ -132,7 +142,7 @@ class AuthFlowIT {
 		assertThat(body(wrongPassword).get("code").asString()).isEqualTo("INVALID_CREDENTIALS");
 		// Identical body, so the endpoint cannot be used to enumerate accounts.
 		assertThat(wrongPassword.getResponse().getContentAsString())
-			.isEqualTo(unknownEmail.getResponse().getContentAsString());
+				.isEqualTo(unknownEmail.getResponse().getContentAsString());
 	}
 
 	@Test
@@ -166,12 +176,12 @@ class AuthFlowIT {
 		register("reuse@example.com", "Password123!");
 		String firstRefreshToken = body(
 				postJson("/api/auth/login", Map.of("email", "reuse@example.com", "password", "Password123!")))
-			.get("refreshToken")
-			.asString();
+				.get("refreshToken")
+				.asString();
 		String secondRefreshToken = body(
 				postJson("/api/auth/refresh", Map.of("refreshToken", firstRefreshToken)))
-			.get("refreshToken")
-			.asString();
+				.get("refreshToken")
+				.asString();
 
 		MvcResult replay = postJson("/api/auth/refresh", Map.of("refreshToken", firstRefreshToken));
 		assertThat(replay.getResponse().getStatus()).isEqualTo(401);
@@ -206,14 +216,15 @@ class AuthFlowIT {
 		String accessToken = accessToken("me@example.com", "Password123!");
 
 		MvcResult ok = mockMvc
-			.perform(get("/api/users/me").header(HttpHeaders.AUTHORIZATION, "Bearer " + accessToken))
-			.andReturn();
+				.perform(get("/api/users/me").header(HttpHeaders.AUTHORIZATION, "Bearer " + accessToken))
+				.andReturn();
 
 		assertThat(ok.getResponse().getStatus()).isEqualTo(200);
 		assertThat(body(ok).get("id").asString()).isEqualTo(userId);
 		assertThat(body(ok).get("email").asString()).isEqualTo("me@example.com");
 
-		// Tamper in the middle of the signature segment; its final character holds padding
+		// Tamper in the middle of the signature segment; its final character holds
+		// padding
 		// bits only, so flipping it would not necessarily invalidate the signature.
 		String[] parts = accessToken.split("\\.");
 		char[] signature = parts[2].toCharArray();
@@ -221,8 +232,8 @@ class AuthFlowIT {
 		signature[middle] = (signature[middle] == 'A') ? 'B' : 'A';
 		String tampered = parts[0] + "." + parts[1] + "." + new String(signature);
 		MvcResult rejected = mockMvc
-			.perform(get("/api/users/me").header(HttpHeaders.AUTHORIZATION, "Bearer " + tampered))
-			.andReturn();
+				.perform(get("/api/users/me").header(HttpHeaders.AUTHORIZATION, "Bearer " + tampered))
+				.andReturn();
 
 		assertThat(rejected.getResponse().getStatus()).isEqualTo(401);
 		assertThat(rejected.getResponse().getContentType()).isEqualTo("application/problem+json");
@@ -242,31 +253,31 @@ class AuthFlowIT {
 		postJson("/api/auth/refresh", Map.of("refreshToken", refreshToken));
 
 		Set<AuditAction> actions = auditLogRepository.findAll()
-			.stream()
-			.map(AuditLog::getAction)
-			.collect(java.util.stream.Collectors.toSet());
+				.stream()
+				.map(AuditLog::getAction)
+				.collect(java.util.stream.Collectors.toSet());
 		assertThat(actions).containsExactlyInAnyOrder(AuditAction.USER_REGISTERED, AuditAction.LOGIN_FAILED,
 				AuditAction.LOGIN_SUCCEEDED, AuditAction.TOKEN_REFRESHED,
 				AuditAction.REFRESH_TOKEN_REUSE_DETECTED);
 
 		AuditLog failedLogin = auditLogRepository.findByActionOrderByCreatedAtAsc(AuditAction.LOGIN_FAILED)
-			.get(0);
+				.get(0);
 		assertThat(failedLogin.getActorId()).isNull();
 		assertThat(failedLogin.getResourceId()).isEqualTo(email);
 
 		AuditLog succeededLogin = auditLogRepository.findByActionOrderByCreatedAtAsc(AuditAction.LOGIN_SUCCEEDED)
-			.get(0);
+				.get(0);
 		assertThat(succeededLogin.getActorId().toString()).isEqualTo(userId);
 
 		List<String> auditedValues = auditLogRepository.findAll()
-			.stream()
-			.flatMap(log -> Stream.of(log.getResourceId(), log.getIp(), log.getUserAgent(),
-					log.getAction().name()))
-			.filter(Objects::nonNull)
-			.toList();
+				.stream()
+				.flatMap(log -> Stream.of(log.getResourceId(), log.getIp(), log.getUserAgent(),
+						log.getAction().name()))
+				.filter(Objects::nonNull)
+				.toList();
 		assertThat(auditedValues).noneMatch(value -> value.contains(password))
-			.noneMatch(value -> value.contains(refreshToken))
-			.noneMatch(value -> value.contains(tokens.get("accessToken").asString()));
+				.noneMatch(value -> value.contains(refreshToken))
+				.noneMatch(value -> value.contains(tokens.get("accessToken").asString()));
 	}
 
 	private JsonNode register(String email, String password) throws Exception {
@@ -283,8 +294,9 @@ class AuthFlowIT {
 
 	private MvcResult postJson(String path, Object payload) throws Exception {
 		return mockMvc
-			.perform(post(path).contentType(MediaType.APPLICATION_JSON).content(jsonMapper.writeValueAsString(payload)))
-			.andReturn();
+				.perform(post(path).contentType(MediaType.APPLICATION_JSON)
+						.content(jsonMapper.writeValueAsString(payload)))
+				.andReturn();
 	}
 
 	private JsonNode body(MvcResult result) throws Exception {

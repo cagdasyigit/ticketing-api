@@ -2,7 +2,7 @@ package com.example.ticketing.dto;
 
 import org.jspecify.annotations.Nullable;
 
-import com.example.ticketing.domain.Role;
+import com.example.ticketing.enums.Role;
 
 import jakarta.validation.constraints.Email;
 import jakarta.validation.constraints.NotBlank;

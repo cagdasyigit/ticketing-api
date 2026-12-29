@@ -18,9 +18,9 @@ import org.springframework.test.util.ReflectionTestUtils;
 
 import com.example.ticketing.audit.AuditService;
 import com.example.ticketing.config.JwtProperties;
-import com.example.ticketing.domain.AuditAction;
+import com.example.ticketing.enums.AuditAction;
 import com.example.ticketing.domain.RefreshToken;
-import com.example.ticketing.domain.Role;
+import com.example.ticketing.enums.Role;
 import com.example.ticketing.domain.User;
 import com.example.ticketing.dto.ClientRequestContext;
 import com.example.ticketing.exception.InvalidRefreshTokenException;

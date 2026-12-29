@@ -33,6 +33,11 @@ public class SecurityConfig {
 	private static final String[] PUBLIC_AUTH_ENDPOINTS = { "/api/auth/register", "/api/auth/login",
 			"/api/auth/refresh" };
 
+	/**
+	 * Readable without a token: published discovery and the uniform event detail.
+	 */
+	private static final String[] PUBLIC_GET_ENDPOINTS = { "/api/events/public", "/api/events/*" };
+
 	@Bean
 	SecurityFilterChain apiSecurityFilterChain(HttpSecurity http, JwtAuthenticationConverter jwtAuthenticationConverter,
 			ProblemDetailWriter problemDetailWriter, RateLimiter rateLimiter, RateLimitProperties rateLimitProperties)
@@ -43,25 +48,27 @@ public class SecurityConfig {
 		AccessDeniedHandler accessDeniedHandler = new ProblemDetailAccessDeniedHandler(problemDetailWriter);
 
 		http
-			// Stateless bearer-token API: no session, no cookies, therefore no CSRF surface.
-			.csrf(AbstractHttpConfigurer::disable)
-			.formLogin(AbstractHttpConfigurer::disable)
-			.httpBasic(AbstractHttpConfigurer::disable)
-			.logout(AbstractHttpConfigurer::disable)
-			.sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
-			.authorizeHttpRequests(auth -> auth
-				.requestMatchers(HttpMethod.POST, PUBLIC_AUTH_ENDPOINTS).permitAll()
-				.anyRequest().authenticated())
-			.oauth2ResourceServer(oauth2 -> oauth2
-				.authenticationEntryPoint(authenticationEntryPoint)
-				.accessDeniedHandler(accessDeniedHandler)
-				.jwt(jwt -> jwt.jwtAuthenticationConverter(jwtAuthenticationConverter)))
-			.exceptionHandling(exceptions -> exceptions
-				.authenticationEntryPoint(authenticationEntryPoint)
-				.accessDeniedHandler(accessDeniedHandler))
-			// Throttle before any credential or signature validation happens.
-			.addFilterBefore(new RateLimitFilter(rateLimiter, rateLimitProperties, problemDetailWriter),
-					BearerTokenAuthenticationFilter.class);
+				// Stateless bearer-token API: no session, no cookies, therefore no CSRF
+				// surface.
+				.csrf(AbstractHttpConfigurer::disable)
+				.formLogin(AbstractHttpConfigurer::disable)
+				.httpBasic(AbstractHttpConfigurer::disable)
+				.logout(AbstractHttpConfigurer::disable)
+				.sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
+				.authorizeHttpRequests(auth -> auth
+						.requestMatchers(HttpMethod.POST, PUBLIC_AUTH_ENDPOINTS).permitAll()
+						.requestMatchers(HttpMethod.GET, PUBLIC_GET_ENDPOINTS).permitAll()
+						.anyRequest().authenticated())
+				.oauth2ResourceServer(oauth2 -> oauth2
+						.authenticationEntryPoint(authenticationEntryPoint)
+						.accessDeniedHandler(accessDeniedHandler)
+						.jwt(jwt -> jwt.jwtAuthenticationConverter(jwtAuthenticationConverter)))
+				.exceptionHandling(exceptions -> exceptions
+						.authenticationEntryPoint(authenticationEntryPoint)
+						.accessDeniedHandler(accessDeniedHandler))
+				// Throttle before any credential or signature validation happens.
+				.addFilterBefore(new RateLimitFilter(rateLimiter, rateLimitProperties, problemDetailWriter),
+						BearerTokenAuthenticationFilter.class);
 
 		return http.build();
 	}

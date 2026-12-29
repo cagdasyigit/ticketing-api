@@ -16,9 +16,11 @@ import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
 
-import com.example.ticketing.domain.Role;
+import com.example.ticketing.enums.Role;
 import com.example.ticketing.domain.User;
 import com.example.ticketing.repository.AuditLogRepository;
+import com.example.ticketing.repository.EventDraftRepository;
+import com.example.ticketing.repository.EventRepository;
 import com.example.ticketing.repository.RefreshTokenRepository;
 import com.example.ticketing.repository.UserRepository;
 
@@ -29,8 +31,10 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 
 /**
- * Role-based access rules on a real endpoint guarded by {@code @PreAuthorize}: a user may read
- * their own profile, an admin may read anyone's, nobody else may read another user.
+ * Role-based access rules on a real endpoint guarded by {@code @PreAuthorize}:
+ * a user may read
+ * their own profile, an admin may read anyone's, nobody else may read another
+ * user.
  */
 @SpringBootTest
 @AutoConfigureMockMvc
@@ -55,6 +59,12 @@ class RoleAccessIT {
 	private AuditLogRepository auditLogRepository;
 
 	@Autowired
+	private EventRepository eventRepository;
+
+	@Autowired
+	private EventDraftRepository eventDraftRepository;
+
+	@Autowired
 	private PasswordEncoder passwordEncoder;
 
 	@Autowired
@@ -70,6 +80,8 @@ class RoleAccessIT {
 
 	@BeforeEach
 	void setUp() {
+		eventDraftRepository.deleteAll();
+		eventRepository.deleteAll();
 		refreshTokenRepository.deleteAll();
 		userRepository.deleteAll();
 		auditLogRepository.deleteAll();
@@ -93,7 +105,7 @@ class RoleAccessIT {
 		assertThat(result.getResponse().getStatus()).isEqualTo(403);
 		assertThat(result.getResponse().getContentType()).isEqualTo("application/problem+json");
 		assertThat(jsonMapper.readTree(result.getResponse().getContentAsString()).get("code").asString())
-			.isEqualTo("ACCESS_DENIED");
+				.isEqualTo("ACCESS_DENIED");
 	}
 
 	@Test
@@ -119,23 +131,23 @@ class RoleAccessIT {
 
 	private MvcResult getProfile(String targetUserId, String callerEmail) throws Exception {
 		return mockMvc
-			.perform(get("/api/users/" + targetUserId).header(HttpHeaders.AUTHORIZATION,
-					"Bearer " + accessToken(callerEmail)))
-			.andReturn();
+				.perform(get("/api/users/" + targetUserId).header(HttpHeaders.AUTHORIZATION,
+						"Bearer " + accessToken(callerEmail)))
+				.andReturn();
 	}
 
 	private String accessToken(String email) throws Exception {
 		MvcResult result = mockMvc
-			.perform(post("/api/auth/login").contentType(MediaType.APPLICATION_JSON)
-				.content(jsonMapper.writeValueAsString(Map.of("email", email, "password", PASSWORD))))
-			.andReturn();
+				.perform(post("/api/auth/login").contentType(MediaType.APPLICATION_JSON)
+						.content(jsonMapper.writeValueAsString(Map.of("email", email, "password", PASSWORD))))
+				.andReturn();
 		assertThat(result.getResponse().getStatus()).isEqualTo(200);
 		return jsonMapper.readTree(result.getResponse().getContentAsString()).get("accessToken").asString();
 	}
 
 	private User saveUser(String email, Role role) {
 		return userRepository
-			.save(User.register(email, passwordEncoder.encode(PASSWORD), Set.of(role), clock.instant()));
+				.save(User.register(email, passwordEncoder.encode(PASSWORD), Set.of(role), clock.instant()));
 	}
 
 }
