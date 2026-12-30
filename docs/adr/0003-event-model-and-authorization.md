@@ -1,6 +1,6 @@
 # ADR 0003 — Event model, draft revisions and authorization
 
-Status: Accepted (Phase 2)
+Status: Accepted
 
 ## Context
 

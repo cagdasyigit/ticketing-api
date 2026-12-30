@@ -21,7 +21,9 @@ import com.example.ticketing.domain.User;
 import com.example.ticketing.repository.AuditLogRepository;
 import com.example.ticketing.repository.EventDraftRepository;
 import com.example.ticketing.repository.EventRepository;
+import com.example.ticketing.repository.IdempotencyKeyRepository;
 import com.example.ticketing.repository.RefreshTokenRepository;
+import com.example.ticketing.repository.ReservationRepository;
 import com.example.ticketing.repository.UserRepository;
 
 import tools.jackson.databind.json.JsonMapper;
@@ -65,6 +67,12 @@ class RoleAccessIT {
 	private EventDraftRepository eventDraftRepository;
 
 	@Autowired
+	private ReservationRepository reservationRepository;
+
+	@Autowired
+	private IdempotencyKeyRepository idempotencyKeyRepository;
+
+	@Autowired
 	private PasswordEncoder passwordEncoder;
 
 	@Autowired
@@ -74,21 +82,23 @@ class RoleAccessIT {
 
 	private User customerB;
 
-	private User admin;
-
-	private User organizer;
-
 	@BeforeEach
 	void setUp() {
+		// Child rows first: other test classes leave reservations and idempotency keys
+		// behind in the shared in-memory database.
+		idempotencyKeyRepository.deleteAll();
+		reservationRepository.deleteAll();
 		eventDraftRepository.deleteAll();
 		eventRepository.deleteAll();
 		refreshTokenRepository.deleteAll();
-		userRepository.deleteAll();
 		auditLogRepository.deleteAll();
+		userRepository.deleteAll();
 		customerA = saveUser("customer-a@example.com", Role.CUSTOMER);
 		customerB = saveUser("customer-b@example.com", Role.CUSTOMER);
-		admin = saveUser("admin@example.com", Role.ADMIN);
-		organizer = saveUser("organizer@example.com", Role.ORGANIZER);
+		// adminCanReadAnyProfile and organizerGetsNoPrivilegeOverOtherUsers log in as
+		// these.
+		saveUser("admin@example.com", Role.ADMIN);
+		saveUser("organizer@example.com", Role.ORGANIZER);
 	}
 
 	@Test

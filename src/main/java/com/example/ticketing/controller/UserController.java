@@ -15,8 +15,16 @@ import com.example.ticketing.exception.ErrorCode;
 import com.example.ticketing.exception.ResourceNotFoundException;
 import com.example.ticketing.repository.UserRepository;
 
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.security.SecurityRequirement;
+import io.swagger.v3.oas.annotations.tags.Tag;
+
+import com.example.ticketing.config.OpenApiConfig;
+
 @RestController
 @RequestMapping("/api/users")
+@Tag(name = "Users", description = "Profile lookups for the authenticated caller")
+@SecurityRequirement(name = OpenApiConfig.BEARER_AUTH)
 public class UserController {
 
 	private final UserRepository userRepository;
@@ -27,6 +35,7 @@ public class UserController {
 
 	/** Identity probe: proves the bearer token is valid and maps to a live user. */
 	@GetMapping("/me")
+	@Operation(summary = "Current user")
 	public UserResponse me(@AuthenticationPrincipal Jwt jwt) {
 		return find(UUID.fromString(jwt.getSubject()));
 	}
@@ -34,6 +43,7 @@ public class UserController {
 	/** A customer may read their own profile; an admin may read anyone's. */
 	@GetMapping("/{id}")
 	@PreAuthorize("#id.toString() == authentication.name or hasRole('ADMIN')")
+	@Operation(summary = "User by id", description = "Own profile, or any profile for an ADMIN (403 otherwise)")
 	public UserResponse byId(@PathVariable UUID id) {
 		return find(id);
 	}

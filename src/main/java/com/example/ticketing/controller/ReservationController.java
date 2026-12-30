@@ -20,6 +20,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
+import com.example.ticketing.config.OpenApiConfig;
 import com.example.ticketing.dto.ClientRequestContext;
 import com.example.ticketing.dto.PageResponse;
 import com.example.ticketing.dto.ReservationRequest;
@@ -31,6 +32,13 @@ import com.example.ticketing.security.ActorContext;
 import com.example.ticketing.service.ReservationBookingService;
 import com.example.ticketing.service.ReservationBookingService.BookingOutcome;
 import com.example.ticketing.service.ReservationService;
+
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.Parameter;
+import io.swagger.v3.oas.annotations.media.Schema;
+import io.swagger.v3.oas.annotations.security.SecurityRequirement;
+import io.swagger.v3.oas.annotations.tags.Tag;
+import org.springdoc.core.annotations.ParameterObject;
 
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
@@ -44,6 +52,8 @@ import jakarta.validation.Valid;
  */
 @RestController
 @RequestMapping("/api")
+@Tag(name = "Reservations", description = "Hold, confirm and cancel seats; booking is idempotent via the Idempotency-Key header")
+@SecurityRequirement(name = OpenApiConfig.BEARER_AUTH)
 public class ReservationController {
 
     private static final String IDEMPOTENCY_KEY_HEADER = "Idempotency-Key";
@@ -62,9 +72,10 @@ public class ReservationController {
     }
 
     @PostMapping("/events/{eventId}/reservations")
+    @Operation(summary = "Hold seats", description = "Any authenticated user. Required header: Idempotency-Key (same key + same body replays; same key + different body is 409 IDEMPOTENCY_KEY_REUSED). 201 with Location: /api/reservations/{id}")
     public ResponseEntity<ReservationResponse> create(@PathVariable UUID eventId,
             @Valid @RequestBody ReservationRequest request,
-            @RequestHeader(value = IDEMPOTENCY_KEY_HEADER, required = false) @Nullable String idempotencyKey,
+            @Parameter(description = "Client-generated key, unique per user and endpoint, at most 255 characters", required = true, example = "6f2f2ad3-booking-1", schema = @Schema(type = "string")) @RequestHeader(value = IDEMPOTENCY_KEY_HEADER, required = false) @Nullable String idempotencyKey,
             @AuthenticationPrincipal @Nullable Jwt jwt, HttpServletRequest httpRequest) {
         if (idempotencyKey == null || idempotencyKey.isBlank()) {
             throw new BadRequestException(ErrorCode.IDEMPOTENCY_KEY_REQUIRED, "Idempotency-Key header is required");
@@ -91,11 +102,13 @@ public class ReservationController {
     }
 
     @GetMapping("/reservations/{reservationId}")
+    @Operation(summary = "Reservation detail", description = "Readable by the holder and by ADMINs")
     public ReservationResponse get(@PathVariable UUID reservationId, @AuthenticationPrincipal @Nullable Jwt jwt) {
         return reservationService.getById(reservationId, ActorContext.of(jwt));
     }
 
     @PostMapping("/reservations/{reservationId}/confirm")
+    @Operation(summary = "Confirm a hold", description = "The holder or an ADMIN (the event organizer cannot confirm). PENDING to CONFIRMED, once; 409 RESERVATION_EXPIRED if the hold lapsed")
     public ReservationResponse confirm(@PathVariable UUID reservationId, @AuthenticationPrincipal @Nullable Jwt jwt,
             HttpServletRequest httpRequest) {
         return reservationService.confirm(reservationId, ActorContext.of(jwt),
@@ -103,6 +116,7 @@ public class ReservationController {
     }
 
     @PostMapping("/reservations/{reservationId}/cancel")
+    @Operation(summary = "Cancel a hold", description = "The holder, the event organizer or an ADMIN. PENDING to CANCELLED and the seats go back to the event")
     public ReservationResponse cancel(@PathVariable UUID reservationId, @AuthenticationPrincipal @Nullable Jwt jwt,
             HttpServletRequest httpRequest) {
         return reservationService.cancel(reservationId, ActorContext.of(jwt), ClientRequestContext.from(httpRequest));
@@ -110,9 +124,10 @@ public class ReservationController {
 
     /** Organizer view of an event's reservations, optionally filtered by status. */
     @GetMapping("/events/{eventId}/reservations")
+    @Operation(summary = "List an event's reservations", description = "The event's organizer or ADMIN; optional status filter (PENDING, CONFIRMED, CANCELLED)")
     public PageResponse<ReservationResponse> listByEvent(@PathVariable UUID eventId,
             @RequestParam(required = false) @Nullable ReservationStatus status,
-            @PageableDefault(size = 20, sort = "createdAt", direction = Sort.Direction.DESC) Pageable pageable,
+            @ParameterObject @PageableDefault(size = 20, sort = "createdAt", direction = Sort.Direction.DESC) Pageable pageable,
             @AuthenticationPrincipal @Nullable Jwt jwt) {
         return reservationService.listByEvent(eventId, status, pageable, ActorContext.of(jwt));
     }

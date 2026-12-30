@@ -12,6 +12,7 @@ import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.ArgumentMatchers;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.data.domain.PageRequest;
@@ -312,7 +313,7 @@ class EventServiceTest {
                 Event event = publishedEvent();
                 EventDraft draft = EventDraft.of(event.getId(), "Revised", "Hall", STARTS_AT, ENDS_AT, 100, NOW);
                 PageRequest pageable = PageRequest.of(0, 20, Sort.by(Sort.Direction.DESC, "updatedAt"));
-                when(eventRepository.findAll(any(Specification.class), eq(pageable)))
+                when(eventRepository.findAll(ArgumentMatchers.<Specification<Event>>any(), eq(pageable)))
                                 .thenReturn(new PageImpl<>(List.of(event), pageable, 1));
                 when(eventDraftRepository.findByEventIdIn(List.of(event.getId()))).thenReturn(List.of(draft));
 
@@ -329,7 +330,7 @@ class EventServiceTest {
         void listingWithoutDraftsSkipsTheDraftQuery() {
                 Event event = unpublishedEvent();
                 Pageable pageable = PageRequest.of(0, 20);
-                when(eventRepository.findAll(any(Specification.class), eq(pageable)))
+                when(eventRepository.findAll(ArgumentMatchers.<Specification<Event>>any(), eq(pageable)))
                                 .thenReturn(new PageImpl<>(List.of(event), pageable, 1));
 
                 PageResponse<ManagedEventResponse> response = eventService.list(null, null, null, null, null, pageable,
@@ -363,7 +364,7 @@ class EventServiceTest {
         void publicSearchMapsEventsToTheUniformView() {
                 Event event = publishedEvent();
                 Pageable pageable = PageRequest.of(0, 20, Sort.by("startsAt"));
-                when(eventRepository.findAll(any(Specification.class), eq(pageable)))
+                when(eventRepository.findAll(ArgumentMatchers.<Specification<Event>>any(), eq(pageable)))
                                 .thenReturn(new PageImpl<>(List.of(event), pageable, 1));
 
                 PageResponse<EventResponse> response = eventService.searchPublic(null, null, "con", pageable);

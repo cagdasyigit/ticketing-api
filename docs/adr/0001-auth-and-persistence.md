@@ -1,6 +1,6 @@
 # ADR 0001 — Authentication design and persistence choice
 
-Status: Accepted (Phase 1)
+Status: Accepted
 
 ## Context
 

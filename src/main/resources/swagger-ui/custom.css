@@ -1,0 +1,157 @@
+/*
+ * Typography and spacing for the Swagger UI page.
+ *
+ * Inlined into the Swagger UI index page by SwaggerUiStyleConfig, so it needs no extra
+ * HTTP request and no new entry in the security config. Swagger UI ships a bare
+ * `font-family: sans-serif` and `line-height: normal` on the heading block, which makes
+ * the long description dense and hard to scan; these rules give the page a real font
+ * stack, a readable line height and calmer spacing. Dark mode is a `dark-mode` class on
+ * <html>, so colour overrides are scoped to it.
+ */
+
+.swagger-ui .info,
+.swagger-ui .info .title,
+.swagger-ui .info .description,
+.swagger-ui .opblock-tag,
+.swagger-ui .opblock-tag small,
+.swagger-ui .scheme-container .servers-title,
+.swagger-ui .scheme-container select {
+  font-family:
+    system-ui,
+    -apple-system,
+    "Segoe UI",
+    Roboto,
+    "Helvetica Neue",
+    Arial,
+    sans-serif;
+}
+
+.swagger-ui .info {
+  margin: 28px 0 16px;
+}
+
+.swagger-ui .info hgroup.main {
+  margin: 0 0 18px;
+}
+
+.swagger-ui .info .title {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  margin: 0;
+  font-size: 30px;
+  font-weight: 700;
+  line-height: 1.2;
+  letter-spacing: -0.015em;
+}
+
+.swagger-ui .info .title > span {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.swagger-ui .info .title .version {
+  margin: 0;
+  padding: 3px 9px;
+  font-family: inherit;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.05em;
+}
+
+/* The document URL is already shown in the top bar; repeating it under the title only adds noise. */
+.swagger-ui .info hgroup.main > a.link {
+  display: none;
+}
+
+.swagger-ui .info .description {
+  max-width: 78ch;
+  font-size: 14px;
+  line-height: 1.65;
+}
+
+.swagger-ui .info .description .renderedMarkdown > p,
+.swagger-ui .info .description .renderedMarkdown > ol {
+  margin: 0 0 12px;
+}
+
+.swagger-ui .info .description .renderedMarkdown > :last-child {
+  margin-bottom: 0;
+}
+
+.swagger-ui .info .description ol {
+  padding-left: 24px;
+}
+
+.swagger-ui .info .description li {
+  margin-bottom: 5px;
+  padding-left: 2px;
+}
+
+.swagger-ui .info .description li:last-child {
+  margin-bottom: 0;
+}
+
+.swagger-ui .info .description code {
+  padding: 1px 4px;
+  border: none;
+  border-radius: 4px;
+  font-family:
+    ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;
+  font-size: 12.5px;
+  font-weight: 400;
+}
+
+html:not(.dark-mode) .swagger-ui .info .description code {
+  background: #eef2f6;
+  color: #1f2937;
+}
+
+html.dark-mode .swagger-ui .info .description code {
+  background: #0b0f11;
+  color: #cbd5e1;
+}
+
+/* Servers / Authorize strip: a hairline separator instead of the default drop shadow. */
+.swagger-ui .scheme-container {
+  margin: 0 0 24px;
+  padding: 14px 0;
+  background: none;
+  box-shadow: none;
+  border-top: 1px solid #e3e6ea;
+  border-bottom: 1px solid #e3e6ea;
+}
+
+html.dark-mode .swagger-ui .scheme-container {
+  border-color: rgba(255, 255, 255, 0.14);
+}
+
+.swagger-ui .scheme-container .servers-title {
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.07em;
+  text-transform: uppercase;
+  opacity: 0.65;
+}
+
+/* Tag headings: a touch smaller, with room between sections so the page reads in blocks. */
+.swagger-ui .opblock-tag-section {
+  margin-bottom: 10px;
+}
+
+.swagger-ui .opblock-tag {
+  padding: 12px 4px 12px 0;
+  font-size: 20px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+
+.swagger-ui .opblock-tag small {
+  padding-left: 12px;
+  font-size: 13px;
+  font-weight: 400;
+  line-height: 1.5;
+  opacity: 0.75;
+}

@@ -21,6 +21,20 @@ spring:
       pageable:
         max-page-size: 100
 
+# OpenAPI description (/v3/api-docs) and Swagger UI (/swagger-ui.html).
+# Set springdoc.api-docs.enabled=false and springdoc.swagger-ui.enabled=false to switch
+# the docs off entirely (for example in a production profile).
+springdoc:
+  api-docs:
+    path: /v3/api-docs
+  swagger-ui:
+    path: /swagger-ui.html
+    operations-sorter: alpha
+    tags-sorter: alpha
+    try-it-out-enabled: true
+    # Keep the pasted token across page reloads so the UI is usable while exploring.
+    persist-authorization: true
+
 app:
   security:
     jwt:

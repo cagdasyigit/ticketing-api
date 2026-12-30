@@ -38,6 +38,17 @@ public class SecurityConfig {
 	 */
 	private static final String[] PUBLIC_GET_ENDPOINTS = { "/api/events/public", "/api/events/*" };
 
+	/**
+	 * API documentation and the Swagger UI assets. The page itself is only
+	 * documentation;
+	 * the endpoints it calls are still authenticated, so the token is required
+	 * there.
+	 * Disable with springdoc.swagger-ui.enabled=false /
+	 * springdoc.api-docs.enabled=false.
+	 */
+	private static final String[] PUBLIC_DOCS_ENDPOINTS = { "/v3/api-docs", "/v3/api-docs/**", "/swagger-ui.html",
+			"/swagger-ui/**" };
+
 	@Bean
 	SecurityFilterChain apiSecurityFilterChain(HttpSecurity http, JwtAuthenticationConverter jwtAuthenticationConverter,
 			ProblemDetailWriter problemDetailWriter, RateLimiter rateLimiter, RateLimitProperties rateLimitProperties)
@@ -58,6 +69,7 @@ public class SecurityConfig {
 				.authorizeHttpRequests(auth -> auth
 						.requestMatchers(HttpMethod.POST, PUBLIC_AUTH_ENDPOINTS).permitAll()
 						.requestMatchers(HttpMethod.GET, PUBLIC_GET_ENDPOINTS).permitAll()
+						.requestMatchers(HttpMethod.GET, PUBLIC_DOCS_ENDPOINTS).permitAll()
 						.anyRequest().authenticated())
 				.oauth2ResourceServer(oauth2 -> oauth2
 						.authenticationEntryPoint(authenticationEntryPoint)

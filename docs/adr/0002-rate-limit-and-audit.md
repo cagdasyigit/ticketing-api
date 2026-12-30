@@ -1,25 +1,26 @@
 # ADR 0002 — Rate limiting and audit trail
 
-Status: Accepted (Phase 1)
+Status: Accepted
 
 ## Context
 
 The evaluation rubric scores `rate limit` and `audit` alongside JWT, BCrypt and role-based
-authorization. Both have to exist in the auth phase; neither should add infrastructure the
-case study never mentions.
+authorization. Both belong to the cross-cutting layer of the API; neither should add
+infrastructure the case study never mentions.
 
 ## Rate limiting
 
-### Decision: hand-written token bucket, per (route, client IP)
+### Decision: hand-written token bucket, per (method, route, client IP)
 
-- `RateLimiter` keeps a token bucket per `(route, client address)` in a `ConcurrentHashMap`,
+- `RateLimiter` keeps a token bucket per `(method, route, client address)` in a
+  `ConcurrentHashMap`,
   updated inside `compute()` (no lock held across the refill arithmetic).
 - Refill is continuous: `capacity` tokens accumulate over `period`, so there is no
   double-burst at a window boundary the way a fixed-window counter would allow.
 - `RateLimitFilter` is added to the security filter chain **before**
   `BearerTokenAuthenticationFilter`, so throttling happens before any signature or password
-  verification. It matches on the configured route paths only (`/api/auth/login`,
-  `/api/auth/register`, `/api/auth/refresh`).
+  verification. It matches on the configured route paths only (the auth endpoints, event
+  creation, public discovery and booking) — everything else is unlimited.
 - Denied requests get `429` with `Retry-After` (seconds) and a `ProblemDetail`
   (`code: RATE_LIMIT_EXCEEDED`).
 - The filter is instantiated by `SecurityConfig` rather than declared as a bean: a `Filter`
@@ -56,7 +57,7 @@ Memory safety without a cache library:
 
 - Columns: `actor_id` (nullable), `action`, `resource_type`, `resource_id`, `ip`,
   `user_agent`, `created_at`, indexed on `(actor_id, created_at)` and `(action, created_at)`.
-- Actions recorded in Phase 1: `USER_REGISTERED`, `LOGIN_SUCCEEDED`, `LOGIN_FAILED`,
+- Actions recorded: `USER_REGISTERED`, `LOGIN_SUCCEEDED`, `LOGIN_FAILED`,
   `TOKEN_REFRESHED`, `REFRESH_TOKEN_REUSE_DETECTED`.
 - **`REQUIRES_NEW` transaction.** The entry commits independently, so it survives a rollback
   of the business transaction — and, crucially, `LOGIN_FAILED` has no successful business
@@ -70,5 +71,5 @@ Memory safety without a cache library:
   `user_agent` to 512.
 - **No foreign key to `users`.** Audit rows must outlive the rows they describe and must not
   be reachable for mutation through the user aggregate.
-- A read API (`GET /api/admin/audit-logs`, admin-only, paged) is left for the admin phase; the
+- A read API (`GET /api/admin/audit-logs`, admin-only, paged) is deliberately left out; the
   repository query methods used by tests already exist.

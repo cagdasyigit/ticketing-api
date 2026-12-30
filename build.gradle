@@ -25,6 +25,11 @@ dependencies {
 	implementation 'org.springframework.boot:spring-boot-starter-validation'
 	implementation 'org.springframework.boot:spring-boot-starter-flyway'
 
+	// OpenAPI description + Swagger UI. 3.x is the Spring Boot 4 / Jackson 3 line.
+	// After changing dependencies, the IDE needs a Gradle re-import: it happens
+	// automatically with the workspace setting java.configuration.updateBuildConfiguration.
+	implementation 'org.springdoc:springdoc-openapi-starter-webmvc-ui:3.3.1'
+
 	runtimeOnly 'com.h2database:h2'
 
 	testImplementation 'org.springframework.boot:spring-boot-starter-webmvc-test'

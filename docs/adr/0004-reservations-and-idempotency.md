@@ -1,6 +1,6 @@
 # ADR 0004 — Reservations: no oversell, holds and idempotent booking
 
-Status: Accepted (Phase 3)
+Status: Accepted
 
 ## Context
 
