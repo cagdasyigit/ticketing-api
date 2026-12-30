@@ -10,6 +10,8 @@ import com.example.ticketing.dto.ClientRequestContext;
 import com.example.ticketing.dto.ReservationRequest;
 import com.example.ticketing.dto.ReservationResponse;
 import com.example.ticketing.exception.DuplicateIdempotencyKeyException;
+import com.example.ticketing.metrics.ReservationOutcome;
+import com.example.ticketing.metrics.TicketingMetrics;
 import com.example.ticketing.security.ActorContext;
 
 import tools.jackson.databind.json.JsonMapper;
@@ -32,12 +34,15 @@ public class ReservationBookingService {
 
     private final IdempotencyService idempotencyService;
 
+    private final TicketingMetrics metrics;
+
     private final JsonMapper jsonMapper;
 
     public ReservationBookingService(ReservationService reservationService, IdempotencyService idempotencyService,
-            JsonMapper jsonMapper) {
+            TicketingMetrics metrics, JsonMapper jsonMapper) {
         this.reservationService = reservationService;
         this.idempotencyService = idempotencyService;
+        this.metrics = metrics;
         this.jsonMapper = jsonMapper;
     }
 
@@ -55,6 +60,7 @@ public class ReservationBookingService {
             }
             IdempotencyService.StoredResponse stored = idempotencyService.replay(endpoint, idempotencyKey, userId,
                     requestHash);
+            metrics.reservation(ReservationOutcome.REPLAYED);
             return new BookingOutcome.Replayed(stored.status(),
                     jsonMapper.readValue(stored.body(), ReservationResponse.class));
         }

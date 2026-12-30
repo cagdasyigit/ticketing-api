@@ -49,6 +49,14 @@ public class SecurityConfig {
 	private static final String[] PUBLIC_DOCS_ENDPOINTS = { "/v3/api-docs", "/v3/api-docs/**", "/swagger-ui.html",
 			"/swagger-ui/**" };
 
+	/**
+	 * Liveness/readiness probes and the aggregate status only. Component details
+	 * stay invisible to anonymous callers, and nothing else under {@code /actuator}
+	 * is public: {@code info} and {@code metrics} require an ADMIN token.
+	 */
+	private static final String[] PUBLIC_ACTUATOR_ENDPOINTS = { "/actuator/health", "/actuator/health/liveness",
+			"/actuator/health/readiness" };
+
 	@Bean
 	SecurityFilterChain apiSecurityFilterChain(HttpSecurity http, JwtAuthenticationConverter jwtAuthenticationConverter,
 			ProblemDetailWriter problemDetailWriter, RateLimiter rateLimiter, RateLimitProperties rateLimitProperties)
@@ -70,6 +78,8 @@ public class SecurityConfig {
 						.requestMatchers(HttpMethod.POST, PUBLIC_AUTH_ENDPOINTS).permitAll()
 						.requestMatchers(HttpMethod.GET, PUBLIC_GET_ENDPOINTS).permitAll()
 						.requestMatchers(HttpMethod.GET, PUBLIC_DOCS_ENDPOINTS).permitAll()
+						.requestMatchers(HttpMethod.GET, PUBLIC_ACTUATOR_ENDPOINTS).permitAll()
+						.requestMatchers("/actuator/**").hasRole("ADMIN")
 						.anyRequest().authenticated())
 				.oauth2ResourceServer(oauth2 -> oauth2
 						.authenticationEntryPoint(authenticationEntryPoint)

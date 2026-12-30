@@ -21,6 +21,46 @@ spring:
       pageable:
         max-page-size: 100
 
+server:
+  # In-flight requests finish before the context closes, so the H2 file is closed by
+  # Spring instead of by a JVM exit hook (the URL sets DB_CLOSE_ON_EXIT=FALSE).
+  shutdown: graceful
+
+# Actuator. Exposure is an explicit list, so nothing becomes reachable by accident:
+# /actuator/health (+ its liveness/readiness probes) is public and never shows details,
+# while info, metrics and everything else under /actuator require an ADMIN token
+# (see SecurityConfig).
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,metrics
+  endpoint:
+    health:
+      show-details: when-authorized
+      show-components: when-authorized
+      # Matched against the JWT authority, which JwtConfig prefixes with ROLE_.
+      roles: ROLE_ADMIN
+      probes:
+        enabled: true
+      group:
+        liveness:
+          show-details: never
+        readiness:
+          show-details: never
+  info:
+    env:
+      enabled: true
+    java:
+      enabled: true
+    os:
+      enabled: true
+
+info:
+  app:
+    name: Ticketing & Reservation API
+    description: Event publishing and seat reservations with idempotent booking
+
 # OpenAPI description (/v3/api-docs) and Swagger UI (/swagger-ui.html).
 # Set springdoc.api-docs.enabled=false and springdoc.swagger-ui.enabled=false to switch
 # the docs off entirely (for example in a production profile).

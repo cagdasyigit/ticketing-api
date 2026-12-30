@@ -25,7 +25,9 @@ import com.example.ticketing.domain.User;
 import com.example.ticketing.repository.AuditLogRepository;
 import com.example.ticketing.repository.EventDraftRepository;
 import com.example.ticketing.repository.EventRepository;
+import com.example.ticketing.repository.IdempotencyKeyRepository;
 import com.example.ticketing.repository.RefreshTokenRepository;
+import com.example.ticketing.repository.ReservationRepository;
 import com.example.ticketing.repository.UserRepository;
 
 import tools.jackson.databind.JsonNode;
@@ -61,13 +63,25 @@ class AuthFlowIT {
 	@Autowired
 	private EventDraftRepository eventDraftRepository;
 
+	@Autowired
+	private ReservationRepository reservationRepository;
+
+	@Autowired
+	private IdempotencyKeyRepository idempotencyKeyRepository;
+
 	@BeforeEach
 	void resetDatabase() {
+		// Deletion order follows the foreign keys: reservations point at events and
+		// users,
+		// and the other ITs (which share this in-memory database) may have left rows
+		// behind.
+		idempotencyKeyRepository.deleteAll();
+		reservationRepository.deleteAll();
 		eventDraftRepository.deleteAll();
 		eventRepository.deleteAll();
 		refreshTokenRepository.deleteAll();
-		userRepository.deleteAll();
 		auditLogRepository.deleteAll();
+		userRepository.deleteAll();
 	}
 
 	@Test

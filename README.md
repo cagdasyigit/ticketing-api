@@ -4,7 +4,8 @@ Event platform backend: organizers publish events, customers reserve seats (neve
 requests are idempotent, and every call is authenticated with a JWT and authorized by role.
 
 **Contents:** [Stack](#stack) · [Getting started](#getting-started) ·
-[API documentation](#api-documentation-swagger-ui) · [Seed users](#seed-users) · [API](#api) ·
+[Run with Docker](#run-with-docker) · [API documentation](#api-documentation-swagger-ui) ·
+[Actuator](#actuator) · [Seed users](#seed-users) · [API](#api) ·
 [Data model](#data-model) · [Architecture](#architecture) · [Errors](#errors) ·
 [Rate limiting and audit](#rate-limiting-and-audit) · [Configuration](#configuration) ·
 [Tests](#tests) · [Project layout](#project-layout) · [Design decisions](#design-decisions)
@@ -17,6 +18,7 @@ requests are idempotent, and every call is authenticated with a JWT and authoriz
 | Framework   | Spring Boot 4.2.1 (Spring Framework 7.1, Spring Security 7.2) |
 | Persistence | Spring Data JPA / Hibernate 7, H2, Flyway                     |
 | API docs    | springdoc-openapi 3.3.1 (OpenAPI 3.1 + Swagger UI)            |
+| Operations  | Spring Boot Actuator + Micrometer, Docker (multi-stage image) |
 | Build       | Gradle 9 (wrapper included)                                   |
 
 ## Getting started
@@ -26,7 +28,7 @@ repository — there is no Docker, database or broker to install.
 
 ```bash
 ./gradlew bootRun      # start on http://localhost:8080, creates the H2 file DB under ./data
-./gradlew test         # 167 tests: unit, integration, security, concurrency, docs
+./gradlew test         # 179 tests: unit, integration, security, concurrency, docs, actuator
 ./gradlew build        # compile + test + assemble
 ```
 
@@ -41,6 +43,34 @@ repository — there is no Docker, database or broker to install.
   profile), and the concurrency tests additionally start the real server on a random port.
 - **Interactive docs:** <http://localhost:8080/swagger-ui.html> (see
   [API documentation](#api-documentation-swagger-ui)).
+- **Operational endpoints:** <http://localhost:8080/actuator/health> (see
+  [Actuator](#actuator)).
+
+## Run with Docker
+
+```bash
+docker compose up --build -d     # build the image, start it on http://localhost:8080
+docker compose ps                # api … (healthy)
+docker compose logs -f api
+docker compose down              # stop, keep the data volume
+docker compose down -v           # stop and delete the H2 volume
+```
+
+The image is a two-stage build: `eclipse-temurin:21-jdk` runs the Gradle wrapper
+(`bootJar -x test`), and `eclipse-temurin:21-jre-alpine` runs the jar as the unprivileged user
+`spring`. Tests are not run inside the image — `./gradlew build` does that on the host.
+
+- **Configuration is environment-only**, so the same image runs anywhere: `JWT_SECRET`
+  (override it: `JWT_SECRET=$(openssl rand -base64 32) docker compose up`),
+  `SPRING_DATASOURCE_URL` (points at the volume below) and `APP_SEED_ENABLED`.
+- **Data** lives in the named volume `ticketing-data` mounted at `/app/data`, so
+  `docker compose down` keeps it and `docker compose down -v` resets it.
+- **Health:** the container healthcheck calls `/actuator/health/readiness` — the same endpoint
+  a Kubernetes probe would use.
+- **Without compose:** `docker build -t ticketing-api:local .` then
+  `docker run --rm -p 8080:8080 -e JWT_SECRET=<base64 key> ticketing-api:local`.
+- **One replica only.** The database is an H2 file and the rate-limit buckets live in memory,
+  so a second container would share neither.
 
 ## API documentation (Swagger UI)
 
@@ -84,6 +114,39 @@ springdoc:
   swagger-ui:
     enabled: false
 ```
+
+## Actuator
+
+| Endpoint                         | Auth   | What it returns                                                                   |
+| -------------------------------- | ------ | --------------------------------------------------------------------------------- |
+| `GET /actuator/health`           | public | `{"status":"UP","groups":["liveness","readiness"]}`; components only for an admin |
+| `GET /actuator/health/liveness`  | public | liveness probe — status only                                                      |
+| `GET /actuator/health/readiness` | public | readiness probe — status only                                                     |
+| `GET /actuator/metrics`          | ADMIN  | names of every meter                                                              |
+| `GET /actuator/metrics/{name}`   | ADMIN  | one meter: measurements and tags, optional `?tag=key:value` filter                |
+| `GET /actuator/info`             | ADMIN  | `app.*` from config, `build.*` from `build-info.properties`, JVM and OS           |
+
+Anonymous callers get `401 UNAUTHORIZED` on `metrics`/`info`, a customer gets
+`403 ACCESS_DENIED` — both `problem+json` like the rest of the API. `/actuator/env` and
+`/actuator/beans` are not mapped (`404`): `management.endpoints.web.exposure.include` lists
+only `health,info,metrics`, so nothing becomes reachable by accident.
+
+```bash
+curl localhost:8080/actuator/health                              # {"status":"UP","groups":["liveness","readiness"]}
+curl localhost:8080/actuator/metrics -H "Authorization: Bearer $ADMIN_TOKEN"
+curl localhost:8080/actuator/metrics/jvm.memory.used -H "Authorization: Bearer $ADMIN_TOKEN"
+curl 'localhost:8080/actuator/metrics/ticketing.reservations?tag=outcome:created' \
+  -H "Authorization: Bearer $ADMIN_TOKEN"
+```
+
+Next to the meters Boot instruments automatically (`http.server.requests`, `jvm.*`,
+`hikaricp.*`, `system.*`) the service counts booking outcomes: **`ticketing.reservations`**
+with an `outcome` tag — `created`, `replayed`, `insufficient_seats`, `invalid_state`,
+`expired`. All five series exist at zero from startup, so a scrape never has to guess.
+Counters only: nothing on this path queries the database, which is why there are no gauges.
+
+The actuator endpoints are infrastructure and are deliberately not part of the OpenAPI
+description.
 
 ## Seed users
 
@@ -618,13 +681,18 @@ transaction and is fail-open; it never stores passwords, tokens or event content
 | `spring.data.web.pageable.max-page-size`                            | `100`                                                  | upper bound for `size` on paged endpoints                 |
 | `springdoc.api-docs.enabled` / `springdoc.swagger-ui.enabled`       | `true`                                                 | set both to `false` to hide the docs                      |
 | `springdoc.swagger-ui.try-it-out-enabled` / `persist-authorization` | `true`                                                 | UI defaults                                               |
+| `management.endpoints.web.exposure.include`                         | `health,info,metrics`                                  | what is mapped under `/actuator`                          |
+| `management.endpoint.health.show-details` / `show-components`       | `when-authorized`                                      | health breakdown only for the authorities in `roles`      |
+| `management.endpoint.health.roles`                                  | `ROLE_ADMIN`                                           | authority that may see health details                     |
+| `management.endpoint.health.probes.enabled`                         | `true`                                                 | adds the liveness and readiness probe endpoints           |
+| `server.shutdown`                                                   | `graceful`                                             | drains in-flight requests, closes the H2 file cleanly     |
 
 Defaults live in `src/main/resources/application.yaml`; every property can be overridden by
 environment variable or command line (`--app.reservations.pending-ttl=5m`).
 
 ## Tests
 
-167 tests: Mockito unit tests for the service rules, MockMvc integration tests against an
+179 tests: Mockito unit tests for the service rules, MockMvc integration tests against an
 in-memory H2, and concurrency tests that drive the real server over HTTP. Classes ending in
 `Test` are plain unit tests; `*IT` classes are Spring Boot tests and share
 `support/AbstractApiIT` (database reset, user fixtures, token helper).
@@ -650,6 +718,8 @@ in-memory H2, and concurrency tests that drive the real server over HTTP. Classe
 | `ReservationSecurityIT`     | security                   | role matrix for booking, reading, confirming, cancelling, listing                           |
 | `ReservationConcurrencyIT`  | concurrency (real HTTP)    | 24 threads vs capacity 10, same-key duplicates, confirm/cancel races                        |
 | `OpenApiDocsIT`             | integration                | docs and UI are public, every path documented, header schema, styles inlined, API protected |
+| `ActuatorIT`                | integration                | public probes, admin-only metrics/info, health details, exposure list, booking counters     |
+| `TicketingMetricsTest`      | unit                       | counter registration at zero, `outcome` tags, per-outcome accumulation                      |
 
 ## Project layout
 
@@ -669,12 +739,14 @@ src/main/java/com/example/ticketing
 ├── exception/   ErrorCode, ApiException hierarchy, GlobalExceptionHandler, ProblemDetailWriter
 ├── security/    ProblemDetail entry point and access denied handler, ActorContext
 ├── ratelimit/   RateLimiter, RateLimitFilter, RateLimitProperties
-└── audit/       AuditService
+├── audit/       AuditService
+└── metrics/     TicketingMetrics, ReservationOutcome
 src/main/resources/db/migration   V1__auth_schema.sql … V7__idempotency_keys.sql
 src/main/resources/swagger-ui     custom.css (inlined into the Swagger UI page)
 src/test/java/com/example/ticketing  *Test (unit), *IT (integration/security/concurrency/docs),
                                   support/AbstractApiIT
-docs/adr                          0001–0004, the reasoning behind the design decisions
+docs/adr                          0001–0005, the reasoning behind the design decisions
+Dockerfile, docker-compose.yml, .dockerignore   image build, local stack, build-context filter
 ```
 
 ## Design decisions
@@ -696,6 +768,8 @@ The non-obvious choices, and why they were made. The full reasoning lives in the
 | **Holds**               | `PENDING` holds expire after `app.reservations.pending-ttl`; the scheduled sweep and a request-time check both enforce it                                                                                                     | an abandoned booking must not lock capacity, and confirming an overdue hold must fail even before the sweep runs                                                                       |
 | **Idempotency**         | The `Idempotency-Key` row is written inside the booking transaction and completed with the response; replays are answered from the stored row                                                                                 | at most one reservation per key, a replay returns the original result byte-for-byte, and a failed attempt releases the key so it can be retried                                        |
 | **API docs**            | springdoc generates OpenAPI 3.1 from the controllers, with per-operation security requirements and a small inlined stylesheet                                                                                                 | the docs cannot drift from the code, and public endpoints are not documented as requiring a token                                                                                      |
+| **Observability**       | Health probes are public and status-only; `info` and `metrics` sit behind `ROLE_ADMIN`; booking outcomes are one `ticketing.reservations` counter tagged with `outcome`                                                       | a container can probe without a credential, metrics are never public, and scraping never opens a transaction — counters only, no gauges                                                |
+| **Packaging**           | Two-stage Dockerfile (JDK build stage → alpine JRE, non-root user), configuration through environment variables, H2 in a named volume, graceful shutdown                                                                      | the image builds with nothing but Docker and stays environment-agnostic, and `docker stop` closes the database file cleanly                                                            |
 
 Further reading:
 
@@ -703,3 +777,4 @@ Further reading:
 - [ADR 0002 — rate limiting and audit trail](docs/adr/0002-rate-limit-and-audit.md)
 - [ADR 0003 — event model, draft revisions and authorization](docs/adr/0003-event-model-and-authorization.md)
 - [ADR 0004 — reservations: no oversell, holds and idempotent booking](docs/adr/0004-reservations-and-idempotency.md)
+- [ADR 0005 — observability and packaging](docs/adr/0005-observability-and-packaging.md)

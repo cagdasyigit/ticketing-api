@@ -32,6 +32,8 @@ import com.example.ticketing.exception.BadRequestException;
 import com.example.ticketing.exception.ConflictException;
 import com.example.ticketing.exception.ErrorCode;
 import com.example.ticketing.exception.ResourceNotFoundException;
+import com.example.ticketing.metrics.ReservationOutcome;
+import com.example.ticketing.metrics.TicketingMetrics;
 import com.example.ticketing.repository.EventRepository;
 import com.example.ticketing.repository.ReservationRepository;
 import com.example.ticketing.security.ActorContext;
@@ -79,17 +81,20 @@ public class ReservationService {
 
     private final AuditService auditService;
 
+    private final TicketingMetrics metrics;
+
     private final ReservationProperties properties;
 
     private final Clock clock;
 
     public ReservationService(ReservationRepository reservationRepository, EventRepository eventRepository,
-            IdempotencyService idempotencyService, AuditService auditService, ReservationProperties properties,
-            Clock clock) {
+            IdempotencyService idempotencyService, AuditService auditService, TicketingMetrics metrics,
+            ReservationProperties properties, Clock clock) {
         this.reservationRepository = reservationRepository;
         this.eventRepository = eventRepository;
         this.idempotencyService = idempotencyService;
         this.auditService = auditService;
+        this.metrics = metrics;
         this.properties = properties;
         this.clock = clock;
     }
@@ -129,6 +134,7 @@ public class ReservationService {
 
         if (eventRepository.claimSeats(eventId, request.seats()) == 0) {
             int available = eventRepository.findById(eventId).map(Event::seatsAvailable).orElse(0);
+            metrics.reservation(ReservationOutcome.INSUFFICIENT_SEATS);
             throw new ConflictException(ErrorCode.INSUFFICIENT_SEATS,
                     "Only " + available + " seat(s) available");
         }
@@ -136,6 +142,7 @@ public class ReservationService {
         Reservation reservation = Reservation.hold(eventId, userId, request.seats(), now,
                 now.plus(properties.getPendingTtl()));
         reservationRepository.saveAndFlush(reservation);
+        metrics.reservation(ReservationOutcome.CREATED);
 
         auditService.record(userId, AuditAction.RESERVATION_CREATED, RESOURCE_TYPE, reservation.getId().toString(),
                 context);
@@ -162,9 +169,11 @@ public class ReservationService {
                 ReservationStatus.CONFIRMED, clock.instant()) == 0) {
             Reservation current = loadReservation(reservationId);
             if (current.getStatus() == ReservationStatus.PENDING) {
+                metrics.reservation(ReservationOutcome.EXPIRED);
                 throw new ConflictException(ErrorCode.RESERVATION_EXPIRED,
                         "Reservation expired before it was confirmed");
             }
+            metrics.reservation(ReservationOutcome.INVALID_STATE);
             throw new ConflictException(ErrorCode.RESERVATION_INVALID_STATE,
                     "Reservation is " + current.getStatus() + " and cannot be confirmed");
         }
@@ -196,6 +205,7 @@ public class ReservationService {
         if (reservationRepository.cancelIfPending(reservationId, ReservationStatus.PENDING,
                 ReservationStatus.CANCELLED) == 0) {
             Reservation current = loadReservation(reservationId);
+            metrics.reservation(ReservationOutcome.INVALID_STATE);
             throw new ConflictException(ErrorCode.RESERVATION_INVALID_STATE,
                     "Reservation is " + current.getStatus() + " and cannot be cancelled");
         }

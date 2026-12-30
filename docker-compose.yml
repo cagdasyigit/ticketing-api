@@ -1,0 +1,29 @@
+services:
+  api:
+    build: .
+    image: ticketing-api:local
+    ports:
+      - "8080:8080"
+    environment:
+      # DEV ONLY — the same value as the default in application.yaml. Override it:
+      #   JWT_SECRET=$(openssl rand -base64 32) docker compose up
+      JWT_SECRET: ${JWT_SECRET:-ZGV2LW9ubHktc2VjcmV0LWRvLW5vdC11c2UtaW4tcHJvZHVjdGlvbi0xMjM0NTY=}
+      # The H2 file lives in the named volume below, so data survives a restart.
+      SPRING_DATASOURCE_URL: "jdbc:h2:file:/app/data/ticketing;DB_CLOSE_ON_EXIT=FALSE"
+      APP_SEED_ENABLED: "true"
+    volumes:
+      - ticketing-data:/app/data
+    healthcheck:
+      test:
+        [
+          "CMD-SHELL",
+          "wget -qO- http://127.0.0.1:8080/actuator/health/readiness > /dev/null || exit 1",
+        ]
+      interval: 15s
+      timeout: 3s
+      retries: 5
+      start_period: 40s
+    restart: unless-stopped
+
+volumes:
+  ticketing-data:

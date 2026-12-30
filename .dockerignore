@@ -1,0 +1,11 @@
+# Keep the build context to what the image actually needs.
+.git
+.gitattributes
+.idea
+.vscode
+.gradle
+build
+bin
+data
+docs
+*.md
