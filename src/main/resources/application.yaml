@@ -62,5 +62,16 @@ app:
           path: /api/events/public
           capacity: 60
           period: 1m
+        reservation-create:
+          method: POST
+          path: /api/events/*/reservations
+          capacity: 20
+          period: 1m
+  reservations:
+    pending-ttl: 15m
+    expiry-sweep-interval: PT1M
+    max-seats-per-reservation: 5
+  idempotency:
+    ttl: 24h
   seed:
     enabled: true

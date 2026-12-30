@@ -5,7 +5,9 @@ import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.Map;
 import java.util.Set;
+import java.util.UUID;
 
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -23,7 +25,9 @@ import com.example.ticketing.domain.User;
 import com.example.ticketing.repository.AuditLogRepository;
 import com.example.ticketing.repository.EventDraftRepository;
 import com.example.ticketing.repository.EventRepository;
+import com.example.ticketing.repository.IdempotencyKeyRepository;
 import com.example.ticketing.repository.RefreshTokenRepository;
+import com.example.ticketing.repository.ReservationRepository;
 import com.example.ticketing.repository.UserRepository;
 
 import tools.jackson.databind.JsonNode;
@@ -69,6 +73,12 @@ public abstract class AbstractApiIT {
     protected EventDraftRepository eventDraftRepository;
 
     @Autowired
+    protected ReservationRepository reservationRepository;
+
+    @Autowired
+    protected IdempotencyKeyRepository idempotencyKeyRepository;
+
+    @Autowired
     protected PasswordEncoder passwordEncoder;
 
     @Autowired
@@ -76,6 +86,8 @@ public abstract class AbstractApiIT {
 
     @BeforeEach
     protected void resetDatabase() {
+        idempotencyKeyRepository.deleteAll();
+        reservationRepository.deleteAll();
         eventDraftRepository.deleteAll();
         eventRepository.deleteAll();
         refreshTokenRepository.deleteAll();
@@ -119,6 +131,34 @@ public abstract class AbstractApiIT {
             request.header(HttpHeaders.AUTHORIZATION, "Bearer " + bearerToken);
         }
         return mockMvc.perform(request).andReturn();
+    }
+
+    /**
+     * POST that carries the Idempotency-Key header required by the booking
+     * endpoint.
+     */
+    protected MvcResult postBooking(String path, Object payload, @Nullable String bearerToken,
+            @Nullable String idempotencyKey) throws Exception {
+        MockHttpServletRequestBuilder request = post(path);
+        if (idempotencyKey != null) {
+            request.header("Idempotency-Key", idempotencyKey);
+        }
+        return perform(request, payload, bearerToken);
+    }
+
+    /**
+     * Creates an event as the given organizer and publishes it, returning its id.
+     */
+    protected UUID createPublishedEvent(String organizerToken, int capacity) throws Exception {
+        Instant startsAt = inDays(7);
+        Map<String, Object> payload = Map.of("title", "Reservation Test Event", "venue", "Main Hall", "startsAt",
+                startsAt.toString(), "endsAt", startsAt.plusSeconds(7200).toString(), "capacity", capacity);
+        MvcResult created = postJson("/api/events", payload, organizerToken);
+        assertThat(created.getResponse().getStatus()).isEqualTo(201);
+        UUID eventId = UUID.fromString(body(created).get("id").asString());
+        MvcResult published = postWithoutBody("/api/events/" + eventId + "/publish", organizerToken);
+        assertThat(published.getResponse().getStatus()).isEqualTo(200);
+        return eventId;
     }
 
     protected JsonNode body(MvcResult result) throws Exception {

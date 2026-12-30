@@ -232,7 +232,7 @@ class EventServiceTest {
         @Test
         void publishingAnUnpublishedEventMarksItLive() {
                 Event event = unpublishedEvent();
-                when(eventRepository.findById(event.getId())).thenReturn(Optional.of(event));
+                when(eventRepository.findByIdForUpdate(event.getId())).thenReturn(Optional.of(event));
 
                 ManagedEventResponse response = eventService.publish(event.getId(), OWNER, CLIENT);
 
@@ -251,7 +251,7 @@ class EventServiceTest {
                 EventDraft draft = EventDraft.of(event.getId(), "Revised", "New Hall",
                                 STARTS_AT.plus(Duration.ofDays(1)),
                                 ENDS_AT.plus(Duration.ofDays(1)), 250, NOW.minus(Duration.ofMinutes(10)));
-                when(eventRepository.findById(event.getId())).thenReturn(Optional.of(event));
+                when(eventRepository.findByIdForUpdate(event.getId())).thenReturn(Optional.of(event));
                 when(eventDraftRepository.findByEventId(event.getId())).thenReturn(Optional.of(draft));
 
                 ManagedEventResponse response = eventService.publish(event.getId(), OWNER, CLIENT);
@@ -268,7 +268,7 @@ class EventServiceTest {
         @Test
         void publishingAnAlreadyPublishedEventWithoutADraftConflicts() {
                 Event event = publishedEvent();
-                when(eventRepository.findById(event.getId())).thenReturn(Optional.of(event));
+                when(eventRepository.findByIdForUpdate(event.getId())).thenReturn(Optional.of(event));
                 when(eventDraftRepository.findByEventId(event.getId())).thenReturn(Optional.empty());
 
                 assertThatExceptionOfType(ConflictException.class)
@@ -282,7 +282,7 @@ class EventServiceTest {
         void publishingRejectsAnEventWhoseStartHasPassed() {
                 Event event = Event.draft(OWNER_ID, "Old", "Hall", NOW.minus(Duration.ofHours(2)),
                                 NOW.minus(Duration.ofHours(1)), 10, NOW.minus(Duration.ofDays(5)));
-                when(eventRepository.findById(event.getId())).thenReturn(Optional.of(event));
+                when(eventRepository.findByIdForUpdate(event.getId())).thenReturn(Optional.of(event));
 
                 assertThatExceptionOfType(BadRequestException.class)
                                 .isThrownBy(() -> eventService.publish(event.getId(), OWNER, CLIENT))
@@ -293,7 +293,7 @@ class EventServiceTest {
         @Test
         void publishingAForeignEventIsDenied() {
                 Event event = unpublishedEvent();
-                when(eventRepository.findById(event.getId())).thenReturn(Optional.of(event));
+                when(eventRepository.findByIdForUpdate(event.getId())).thenReturn(Optional.of(event));
 
                 assertThatExceptionOfType(AccessDeniedException.class)
                                 .isThrownBy(() -> eventService.publish(event.getId(), OTHER_ORGANIZER, CLIENT));

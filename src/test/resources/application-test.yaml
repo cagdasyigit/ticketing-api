@@ -4,6 +4,13 @@ spring:
     driver-class-name: org.h2.Driver
     username: sa
     password: ""
+    hikari:
+      # Seat-claim races queue on the event row. H2 gives up on a contended row after
+      # about a second by default, which would turn a legitimate queue into a 500.
+      connection-init-sql: SET LOCK_TIMEOUT 20000
+      # A booking holds its own connection while the REQUIRES_NEW audit write checks
+      # out a second one; the concurrency tests drive 24 threads into one event.
+      maximum-pool-size: 40
 
 app:
   security:
@@ -23,6 +30,8 @@ app:
         event-create:
           capacity: 1000
         event-public:
+          capacity: 1000
+        reservation-create:
           capacity: 1000
   seed:
     enabled: false

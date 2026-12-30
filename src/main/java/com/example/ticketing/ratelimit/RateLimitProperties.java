@@ -5,6 +5,9 @@ import java.util.LinkedHashMap;
 import java.util.Map;
 
 import org.springframework.boot.context.properties.ConfigurationProperties;
+import org.springframework.http.server.PathContainer;
+import org.springframework.web.util.pattern.PathPattern;
+import org.springframework.web.util.pattern.PathPatternParser;
 
 @ConfigurationProperties(prefix = "app.security.rate-limit")
 public class RateLimitProperties {
@@ -24,8 +27,8 @@ public class RateLimitProperties {
 	public Rule ruleFor(String httpMethod, String requestPath) {
 		return rules.values()
 				.stream()
-				.filter(rule -> requestPath.equals(rule.getPath()))
 				.filter(rule -> rule.getMethod() == null || rule.getMethod().equalsIgnoreCase(httpMethod))
+				.filter(rule -> rule.matches(requestPath))
 				.findFirst()
 				.orElse(null);
 	}
@@ -56,13 +59,27 @@ public class RateLimitProperties {
 
 	public static class Rule {
 
+		private static final PathPatternParser PATH_PATTERN_PARSER = new PathPatternParser();
+
 		/**
 		 * Optional HTTP method; when absent the rule applies to every method on the
 		 * path.
 		 */
 		private String method;
 
+		/** Spring PathPattern, e.g. {@code /api/events/*\/reservations}. */
 		private String path;
+
+		private volatile PathPattern pattern;
+
+		boolean matches(String requestPath) {
+			PathPattern current = this.pattern;
+			if (current == null || !current.getPatternString().equals(this.path)) {
+				current = PATH_PATTERN_PARSER.parse(this.path);
+				this.pattern = current;
+			}
+			return current.matches(PathContainer.parsePath(requestPath));
+		}
 
 		/** Bucket size: number of requests allowed in a burst. */
 		private int capacity;

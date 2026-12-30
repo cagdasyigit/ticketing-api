@@ -3,9 +3,10 @@
 Event platform backend: organizers publish events, customers reserve seats (never oversold),
 requests are idempotent, and every call is authenticated with a JWT and authorized by role.
 
-**Status:** Phase 2 complete — authentication, authorization, rate limiting and audit trail
-(Phase 1) plus event management with draft revisions, public discovery and optimistic-lock
-concurrency (Phase 2). Reservations, idempotency and the no-oversell work follow next.
+**Status:** Phase 3 complete — authentication, authorization, rate limiting and audit trail
+(Phase 1), event management with draft revisions, public discovery and optimistic-lock
+concurrency (Phase 2), and reservations with idempotent booking and no-oversell seat claims
+(Phase 3).
 
 ## Stack
 
@@ -20,7 +21,7 @@ concurrency (Phase 2). Reservations, idempotency and the no-oversell work follow
 
 ```bash
 ./gradlew bootRun      # starts on :8080, creates ./data/ticketing (H2 file DB)
-./gradlew test         # 96 tests: unit, integration, concurrency, security, rate limit
+./gradlew test         # 160 tests: unit, integration, concurrency, security, rate limit
 ./gradlew build        # compile + test + assemble
 ```
 
@@ -66,6 +67,9 @@ Registration can self-assign `CUSTOMER` (default) or `ORGANIZER`; `ADMIN` is rej
 | GET    | `/api/events`              | ORGANIZER / ADMIN | Management list: organiser sees own events, ADMIN sees all                       |
 | GET    | `/api/events/{id}`         | public            | Uniform detail; unpublished → 404 unless owner/ADMIN                             |
 | GET    | `/api/events/public`       | public            | Published discovery: `from`, `to`, `q`                                           |
+
+Every event response carries `seatsAvailable` (`capacity - reservedSeats`, i.e. what is still
+bookable), including the public detail and discovery endpoints.
 
 | Endpoint                 | anon                | CUSTOMER | ORGANIZER (owner) | ORGANIZER (other)   | ADMIN |
 | ------------------------ | ------------------- | -------- | ----------------- | ------------------- | ----- |
@@ -115,6 +119,68 @@ EVENT_ALREADY_PUBLISHED`.
   one winner. Publish also rejects an event whose `startsAt` has passed (`400`).
 - **Timestamps.** `createdAt`, `updatedAt` move with live-row changes; `publishedAt` is when
   the currently live content was published. Draft edits do not touch them.
+
+### Reservations (Phase 3)
+
+| Method | Path                             | Auth                       | Description                                                |
+| ------ | -------------------------------- | -------------------------- | ---------------------------------------------------------- |
+| POST   | `/api/events/{id}/reservations`  | any authenticated user     | Hold seats. Requires `Idempotency-Key`. `201` + `Location` |
+| GET    | `/api/reservations/{id}`         | holder, ADMIN              | Reservation detail                                         |
+| POST   | `/api/reservations/{id}/confirm` | holder, ADMIN              | `PENDING → CONFIRMED`                                      |
+| POST   | `/api/reservations/{id}/cancel`  | holder, event owner, ADMIN | `PENDING → CANCELLED`, releases the seats                  |
+| GET    | `/api/events/{id}/reservations`  | event owner, ADMIN         | List for an event, optional `status` filter                |
+
+| Endpoint                             | anon | CUSTOMER (holder) | CUSTOMER (other) | ORGANIZER (owner) | ORGANIZER (other) | ADMIN |
+| ------------------------------------ | ---- | ----------------- | ---------------- | ----------------- | ----------------- | ----- |
+| `POST /api/events/{id}/reservations` | 401  | 201               | 201              | 201               | 201               | 201   |
+| `GET /api/reservations/{id}`         | 401  | 200               | 403              | 403               | 403               | 200   |
+| `POST .../confirm`                   | 401  | 200               | 403              | 403               | 403               | 200   |
+| `POST .../cancel`                    | 401  | 200               | 403              | 200               | 403               | 200   |
+| `GET /api/events/{id}/reservations`  | 401  | 403               | 403              | 200               | 403               | 200   |
+
+The event's organizer can list and cancel its reservations but **cannot confirm** them:
+confirmation belongs to the seat holder (or an admin).
+
+Booking lifecycle:
+
+```bash
+# 1. hold seats (Idempotency-Key is mandatory; a 201 returns the reservation)
+curl -i -X POST localhost:8080/api/events/$EVENT_ID/reservations \
+  -H "Authorization: Bearer $TOKEN" -H 'Idempotency-Key: 6f2f2ad3-booking-1' \
+  -H 'Content-Type: application/json' -d '{"seats":2}'
+
+# 2. retry the same call (network hiccup, double click): same reservation, no second hold
+#    HTTP/1.1 201 … Idempotency-Replayed: true   Location: /api/reservations/$RESERVATION_ID
+curl -i -X POST localhost:8080/api/events/$EVENT_ID/reservations \
+  -H "Authorization: Bearer $TOKEN" -H 'Idempotency-Key: 6f2f2ad3-booking-1' \
+  -H 'Content-Type: application/json' -d '{"seats":2}'
+
+# 3. confirm as the holder (an admin may confirm for them), cancel as holder or organizer
+curl -X POST localhost:8080/api/reservations/$RESERVATION_ID/confirm -H "Authorization: Bearer $TOKEN"
+curl -X POST localhost:8080/api/reservations/$RESERVATION_ID/cancel  -H "Authorization: Bearer $TOKEN"
+
+# 4. the organizer's view of an event's reservations
+curl "localhost:8080/api/events/$EVENT_ID/reservations?status=PENDING" -H "Authorization: Bearer $ORGANIZER_TOKEN"
+```
+
+- **No oversell.** Seats are claimed with one conditional `UPDATE`
+  (`reserved_seats + n <= capacity`) under the event row lock; a losing claim returns `409
+INSUFFICIENT_SEATS`. `seatsAvailable` on the event is `capacity - reserved_seats`.
+- **Holds expire.** A `PENDING` reservation holds seats for
+  `app.reservations.pending-ttl` (default 15m). Overdue holds are cancelled and released by a
+  scheduled sweep (`app.reservations.expiry-sweep-interval`) and can no longer be confirmed
+  (`409 RESERVATION_EXPIRED`) even before the sweep runs.
+- **Idempotent booking.** `POST /api/events/{id}/reservations` requires `Idempotency-Key`
+  (`400 IDEMPOTENCY_KEY_REQUIRED`). The key is scoped to `(user, method + path)` and lives
+  `app.idempotency.ttl` (default 24h). A retry with the same body replays the original
+  response with `Idempotency-Replayed: true`; the same key with a different body is `409
+IDEMPOTENCY_KEY_REUSED`. Failed requests (e.g. `INSUFFICIENT_SEATS`) release the key, so
+  they can be retried.
+- **Per-reservation seat limit.** `app.reservations.max-seats-per-reservation` (default 5);
+  more than that is `400 INVALID_REQUEST`. `seats < 1` is `400 VALIDATION_FAILED`.
+- **Contention is explicit.** A `PENDING` reservation moves to `CONFIRMED` or `CANCELLED`
+  once; a second attempt sees `409 RESERVATION_INVALID_STATE`. Event capacity can never be
+  republished below the seats already reserved (`409 EVENT_CAPACITY_BELOW_RESERVATIONS`).
 
 ## Auth flow
 
@@ -178,76 +244,95 @@ limiter — use RFC 9457 `application/problem+json`:
 `code` is the stable contract. Validation failures add an `errors` array of
 `{field, message}`. `401` responses also carry `WWW-Authenticate: Bearer`. Event codes:
 `EVENT_NOT_FOUND` (404), `EVENT_ALREADY_PUBLISHED` (409), `CONCURRENT_MODIFICATION` (409,
-retryable).
+retryable), `EVENT_NOT_PUBLISHED` (409), `EVENT_ALREADY_STARTED` (409),
+`EVENT_CAPACITY_BELOW_RESERVATIONS` (409). Reservation codes: `RESERVATION_NOT_FOUND` (404),
+`INSUFFICIENT_SEATS` (409), `RESERVATION_INVALID_STATE` (409), `RESERVATION_EXPIRED` (409),
+`IDEMPOTENCY_KEY_REQUIRED` (400), `IDEMPOTENCY_KEY_REUSED` (409),
+`IDEMPOTENCY_IN_PROGRESS` (409).
 
 ## Rate limiting and audit
 
-| Route                     | Burst | Refill      |
-| ------------------------- | ----- | ----------- |
-| `POST /api/auth/login`    | 5     | 5 / minute  |
-| `POST /api/auth/register` | 3     | 3 / hour    |
-| `POST /api/auth/refresh`  | 10    | 10 / minute |
-| `POST /api/events`        | 30    | 30 / minute |
-| `GET /api/events/public`  | 60    | 60 / minute |
+| Route                             | Burst | Refill      |
+| --------------------------------- | ----- | ----------- |
+| `POST /api/auth/login`            | 5     | 5 / minute  |
+| `POST /api/auth/register`         | 3     | 3 / hour    |
+| `POST /api/auth/refresh`          | 10    | 10 / minute |
+| `POST /api/events`                | 30    | 30 / minute |
+| `GET /api/events/public`          | 60    | 60 / minute |
+| `POST /api/events/*/reservations` | 20    | 20 / minute |
 
 Token bucket per `(method, route, client address)`, in-memory (no extra dependencies, no
 Redis). Rules may name an HTTP method, so the creation limit does not throttle `GET
-/api/events`. Over the limit → `429`, `Retry-After: <seconds>`, `code: RATE_LIMIT_EXCEEDED`.
+/api/events`; rule paths are Spring `PathPattern`s, so `POST /api/events/*/reservations`
+matches any event id. Over the limit → `429`, `Retry-After: <seconds>`, `code:
+RATE_LIMIT_EXCEEDED`.
 
 Audited events: `USER_REGISTERED`, `LOGIN_SUCCEEDED`, `LOGIN_FAILED` (actor `null`),
 `TOKEN_REFRESHED`, `REFRESH_TOKEN_REUSE_DETECTED`, `EVENT_CREATED`, `EVENT_UPDATED`,
-`EVENT_PUBLISHED`. The write happens in its own transaction and is fail-open; it never stores
-passwords, tokens or event content.
+`EVENT_PUBLISHED`, `RESERVATION_CREATED`, `RESERVATION_CONFIRMED`, `RESERVATION_CANCELLED`,
+`RESERVATION_EXPIRED` (actor `null`, written by the expiry sweep). The write happens in its own
+transaction and is fail-open; it never stores passwords, tokens or event content.
 
 ## Configuration
 
-| Property                                 | Default                                           | Notes                                         |
-| ---------------------------------------- | ------------------------------------------------- | --------------------------------------------- |
-| `app.security.jwt.secret`                | dev-only default                                  | base64, ≥32 bytes, override with `JWT_SECRET` |
-| `app.security.jwt.issuer` / `audience`   | `https://api.ticketing.example` / `ticketing-api` | both validated on every token                 |
-| `app.security.jwt.access-ttl`            | `15m`                                             |                                               |
-| `app.security.jwt.refresh-ttl`           | `7d`                                              |                                               |
-| `app.security.jwt.clock-skew`            | `30s`                                             |                                               |
-| `app.security.rate-limit.rules.*`        | see above                                         | per-route `method`, `capacity`, `period`      |
-| `app.security.rate-limit.max-keys`       | `10000`                                           | memory bound for the bucket map               |
-| `spring.data.web.pageable.max-page-size` | `100`                                             | upper bound for `size` on paged endpoints     |
-| `app.seed.enabled`                       | `true`                                            | seed users on startup                         |
+| Property                                     | Default                                           | Notes                                         |
+| -------------------------------------------- | ------------------------------------------------- | --------------------------------------------- |
+| `app.security.jwt.secret`                    | dev-only default                                  | base64, ≥32 bytes, override with `JWT_SECRET` |
+| `app.security.jwt.issuer` / `audience`       | `https://api.ticketing.example` / `ticketing-api` | both validated on every token                 |
+| `app.security.jwt.access-ttl`                | `15m`                                             |                                               |
+| `app.security.jwt.refresh-ttl`               | `7d`                                              |                                               |
+| `app.security.jwt.clock-skew`                | `30s`                                             |                                               |
+| `app.security.rate-limit.rules.*`            | see above                                         | per-route `method`, `capacity`, `period`      |
+| `app.security.rate-limit.max-keys`           | `10000`                                           | memory bound for the bucket map               |
+| `app.reservations.pending-ttl`               | `15m`                                             | how long a hold keeps its seats               |
+| `app.reservations.expiry-sweep-interval`     | `PT1M`                                            | delay between expiry sweeps                   |
+| `app.reservations.max-seats-per-reservation` | `5`                                               | business limit per reservation                |
+| `app.idempotency.ttl`                        | `24h`                                             | how long a used `Idempotency-Key` stays bound |
+| `spring.data.web.pageable.max-page-size`     | `100`                                             | upper bound for `size` on paged endpoints     |
+| `app.seed.enabled`                           | `true`                                            | seed users on startup                         |
 
 ## Tests
 
-| Class                     | Kind                       | Covers                                                                 |
-| ------------------------- | -------------------------- | ---------------------------------------------------------------------- |
-| `JwtServiceTest`          | unit                       | claims, expiry, tampered signature, wrong key/audience, weak secret    |
-| `RefreshTokenServiceTest` | unit (Mockito)             | hashing, rotation, reuse → family revoke, expiry, rotation race        |
-| `RateLimiterTest`         | unit                       | burst, continuous refill, per-key isolation, sweep, `max-keys`         |
-| `AuthServiceTest`         | unit (Mockito)             | duplicate email, ADMIN self-assign, uniform login failure, audit calls |
-| `AuthFlowIT`              | integration (H2 + MockMvc) | full flow, ProblemDetail shapes, rotation/reuse, audit content         |
-| `RoleAccessIT`            | security                   | self-or-ADMIN rule: 200 / 403 / 401 cases                              |
-| `RateLimitIT`             | integration                | 429 + `Retry-After` after the burst                                    |
-| `EventServiceTest`        | unit (Mockito)             | ownership 403/404, update & publish branches, draft rules, validation  |
-| `EventFlowIT`             | integration (H2 + MockMvc) | lifecycle incl. draft round trip, error shapes, paging, audit trail    |
-| `EventDiscoveryIT`        | integration                | published-only, window, `q` on title/venue, literal wildcards, paging  |
-| `EventSecurityIT`         | security                   | full role matrix and draft visibility                                  |
-| `EventConcurrencyIT`      | concurrency (real HTTP)    | publish race = one winner; concurrent `PUT` → 200/409, never a 5xx     |
+| Class                      | Kind                       | Covers                                                                 |
+| -------------------------- | -------------------------- | ---------------------------------------------------------------------- |
+| `JwtServiceTest`           | unit                       | claims, expiry, tampered signature, wrong key/audience, weak secret    |
+| `RefreshTokenServiceTest`  | unit (Mockito)             | hashing, rotation, reuse → family revoke, expiry, rotation race        |
+| `RateLimiterTest`          | unit                       | burst, continuous refill, per-key isolation, sweep, `max-keys`         |
+| `AuthServiceTest`          | unit (Mockito)             | duplicate email, ADMIN self-assign, uniform login failure, audit calls |
+| `AuthFlowIT`               | integration (H2 + MockMvc) | full flow, ProblemDetail shapes, rotation/reuse, audit content         |
+| `RoleAccessIT`             | security                   | self-or-ADMIN rule: 200 / 403 / 401 cases                              |
+| `RateLimitIT`              | integration                | 429 + `Retry-After` after the burst                                    |
+| `EventServiceTest`         | unit (Mockito)             | ownership 403/404, update & publish branches, draft rules, validation  |
+| `EventFlowIT`              | integration (H2 + MockMvc) | lifecycle incl. draft round trip, error shapes, paging, audit trail    |
+| `EventDiscoveryIT`         | integration                | published-only, window, `q` on title/venue, literal wildcards, paging  |
+| `EventSecurityIT`          | security                   | full role matrix and draft visibility                                  |
+| `EventConcurrencyIT`       | concurrency (real HTTP)    | publish race = one winner; concurrent `PUT` → 200/409, never a 5xx     |
+| `ReservationServiceTest`   | unit (Mockito)             | seat claim limits, state machine, authorization, expiry sweep          |
+| `IdempotencyServiceTest`   | unit (Mockito)             | fingerprinting, key scope, replay, reuse detection, duplicate race     |
+| `ReservationFlowIT`        | integration (H2 + MockMvc) | hold → replay → confirm → cancel, expiry, capacity guard on publish    |
+| `ReservationSecurityIT`    | security                   | role matrix for booking, reading, confirming, cancelling, listing      |
+| `ReservationConcurrencyIT` | concurrency (real HTTP)    | 24 threads vs capacity 10, same-key duplicates, confirm/cancel races   |
 
 ## Project layout
 
 ```
 src/main/java/com/example/ticketing
-├── config/      SecurityConfig, JwtConfig, JwtProperties, ClockConfig, SeedUsersRunner
-├── controller/  AuthController, UserController, EventController
-├── service/     AuthService, JwtService, RefreshTokenService, AppUserDetailsService, EventService
-├── repository/  UserRepository, RefreshTokenRepository, AuditLogRepository,
-│                EventRepository, EventDraftRepository (interfaces only)
+├── config/      SecurityConfig, JwtConfig, JwtProperties, ClockConfig, ReservationProperties,
+│                IdempotencyProperties, SeedUsersRunner
+├── controller/  AuthController, UserController, EventController, ReservationController
+├── service/     AuthService, JwtService, RefreshTokenService, AppUserDetailsService,
+│                EventService, ReservationService, ReservationBookingService, IdempotencyService
+├── repository/  UserRepository, RefreshTokenRepository, AuditLogRepository, EventRepository,
+│                EventDraftRepository, ReservationRepository, IdempotencyKeyRepository
 │   └── impl/    EventSpecifications
-├── domain/      User, RefreshToken, AuditLog, Event, EventDraft (entities)
-├── enums/       Role, AuditAction
+├── domain/      User, RefreshToken, AuditLog, Event, EventDraft, Reservation, IdempotencyKey
+├── enums/       Role, AuditAction, ReservationStatus, IdempotencyStatus
 ├── dto/         request/response records, ClientRequestContext, PageResponse
 ├── exception/   ErrorCode, ApiException hierarchy, GlobalExceptionHandler, ProblemDetailWriter
 ├── security/    ProblemDetail entry point and access denied handler, ActorContext
 ├── ratelimit/   RateLimiter, RateLimitFilter, RateLimitProperties
 └── audit/       AuditService
-src/main/resources/db/migration   V1__auth_schema.sql … V4__event_drafts.sql
+src/main/resources/db/migration   V1__auth_schema.sql … V7__idempotency_keys.sql
 ```
 
 Layering: controller → service → repository/domain. Entities never leave the service layer;
@@ -258,9 +343,10 @@ DTOs are records; `ClientRequestContext` keeps servlet types out of services.
 - [ADR 0001 — authentication design and persistence](docs/adr/0001-auth-and-persistence.md)
 - [ADR 0002 — rate limiting and audit trail](docs/adr/0002-rate-limit-and-audit.md)
 - [ADR 0003 — event model, draft revisions and authorization](docs/adr/0003-event-model-and-authorization.md)
+- [ADR 0004 — reservations: no oversell, holds and idempotent booking](docs/adr/0004-reservations-and-idempotency.md)
 
 ## Roadmap
 
 - ~~Phase 2: events (create, update, publish, management list, public discovery)~~
-- Phase 3: reservations with `Idempotency-Key`, confirm/cancel, no-oversell concurrency tests
+- ~~Phase 3: reservations with `Idempotency-Key`, confirm/cancel, no-oversell concurrency tests~~
 - Phase 4: Actuator, OpenAPI (springdoc), docker-compose, README final pass

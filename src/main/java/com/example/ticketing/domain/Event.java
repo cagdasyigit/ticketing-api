@@ -68,6 +68,16 @@ public class Event {
     @Column(name = "published_at")
     private @Nullable Instant publishedAt;
 
+    /**
+     * Seats held by PENDING and CONFIRMED reservations. Read-only from JPA's point
+     * of view:
+     * only the conditional claim/release queries on EventRepository change it, so a
+     * content
+     * edit can never overwrite the counter with a stale value.
+     */
+    @Column(name = "reserved_seats", nullable = false, insertable = false, updatable = false)
+    private int reservedSeats;
+
     protected Event() {
     }
 
@@ -160,6 +170,14 @@ public class Event {
 
     public int getCapacity() {
         return capacity;
+    }
+
+    public int getReservedSeats() {
+        return reservedSeats;
+    }
+
+    public int seatsAvailable() {
+        return capacity - reservedSeats;
     }
 
     public boolean isPublished() {

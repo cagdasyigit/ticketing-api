@@ -155,7 +155,8 @@ public class EventService {
 
     @Transactional
     public ManagedEventResponse publish(UUID eventId, ActorContext actor, ClientRequestContext context) {
-        Event event = loadManageable(eventId, actor);
+        // Row lock: the capacity check below must not race a concurrent seat claim.
+        Event event = loadManageableForUpdate(eventId, actor);
         Instant now = clock.instant();
 
         if (!event.isPublished()) {
@@ -165,6 +166,11 @@ public class EventService {
             EventDraft draft = eventDraftRepository.findByEventId(eventId)
                     .orElseThrow(() -> new ConflictException(ErrorCode.EVENT_ALREADY_PUBLISHED,
                             "Event is already published and has no pending draft"));
+            if (draft.getCapacity() < event.getReservedSeats()) {
+                throw new ConflictException(ErrorCode.EVENT_CAPACITY_BELOW_RESERVATIONS,
+                        "Capacity " + draft.getCapacity() + " is lower than the " + event.getReservedSeats()
+                                + " seats already reserved");
+            }
             event.applyDraft(draft, now);
             eventDraftRepository.delete(draft);
             // Flush before mapping so the response reports the new version and timestamp.
@@ -227,6 +233,18 @@ public class EventService {
 
     private Event loadManageable(UUID eventId, ActorContext actor) {
         Event event = eventRepository.findById(eventId).orElseThrow(EventService::eventNotFound);
+        if (!actor.canManage(event.getOwnerId())) {
+            throw new AccessDeniedException("You may only manage your own events");
+        }
+        return event;
+    }
+
+    /**
+     * Same as {@link #loadManageable} but takes a pessimistic write lock on the
+     * event row.
+     */
+    private Event loadManageableForUpdate(UUID eventId, ActorContext actor) {
+        Event event = eventRepository.findByIdForUpdate(eventId).orElseThrow(EventService::eventNotFound);
         if (!actor.canManage(event.getOwnerId())) {
             throw new AccessDeniedException("You may only manage your own events");
         }

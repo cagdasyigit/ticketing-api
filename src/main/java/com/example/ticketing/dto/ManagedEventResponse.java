@@ -16,13 +16,14 @@ import com.example.ticketing.domain.EventDraft;
  * for every caller of those endpoints.
  */
 public record ManagedEventResponse(UUID id, UUID ownerId, String title, String venue, Instant startsAt,
-        Instant endsAt, int capacity, boolean published, long version, Instant createdAt, Instant updatedAt,
-        @Nullable Instant publishedAt, @Nullable EventDraftResponse pendingDraft) {
+        Instant endsAt, int capacity, int seatsAvailable, boolean published, long version, Instant createdAt,
+        Instant updatedAt, @Nullable Instant publishedAt, @Nullable EventDraftResponse pendingDraft) {
 
     public static ManagedEventResponse of(Event event, @Nullable EventDraft pendingDraft) {
         return new ManagedEventResponse(event.getId(), event.getOwnerId(), event.getTitle(), event.getVenue(),
-                event.getStartsAt(), event.getEndsAt(), event.getCapacity(), event.isPublished(), event.getVersion(),
-                event.getCreatedAt(), event.getUpdatedAt(), event.getPublishedAt(),
+                event.getStartsAt(), event.getEndsAt(), event.getCapacity(), event.seatsAvailable(),
+                event.isPublished(),
+                event.getVersion(), event.getCreatedAt(), event.getUpdatedAt(), event.getPublishedAt(),
                 pendingDraft == null ? null : EventDraftResponse.from(pendingDraft));
     }
 

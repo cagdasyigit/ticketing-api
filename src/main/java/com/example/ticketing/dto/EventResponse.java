@@ -15,13 +15,14 @@ import com.example.ticketing.domain.Event;
  * part of this view.
  */
 public record EventResponse(UUID id, UUID ownerId, String title, String venue, Instant startsAt, Instant endsAt,
-        int capacity, boolean published, long version, Instant createdAt, Instant updatedAt,
+        int capacity, int seatsAvailable, boolean published, long version, Instant createdAt, Instant updatedAt,
         @Nullable Instant publishedAt) {
 
     public static EventResponse from(Event event) {
         return new EventResponse(event.getId(), event.getOwnerId(), event.getTitle(), event.getVenue(),
-                event.getStartsAt(), event.getEndsAt(), event.getCapacity(), event.isPublished(), event.getVersion(),
-                event.getCreatedAt(), event.getUpdatedAt(), event.getPublishedAt());
+                event.getStartsAt(), event.getEndsAt(), event.getCapacity(), event.seatsAvailable(),
+                event.isPublished(),
+                event.getVersion(), event.getCreatedAt(), event.getUpdatedAt(), event.getPublishedAt());
     }
 
 }
