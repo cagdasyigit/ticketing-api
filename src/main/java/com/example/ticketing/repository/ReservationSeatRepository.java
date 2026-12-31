@@ -14,7 +14,8 @@ import com.example.ticketing.domain.ReservationSeat;
 
 /**
  * Seat ownership. A seat is held exactly while a row exists here, so the unique
- * constraint on {@code (event_id, seat_no)} - not application code - is what makes
+ * constraint on {@code (event_id, seat_no)} - not application code - is what
+ * makes
  * two bookings of the same seat impossible.
  */
 public interface ReservationSeatRepository extends JpaRepository<ReservationSeat, UUID> {

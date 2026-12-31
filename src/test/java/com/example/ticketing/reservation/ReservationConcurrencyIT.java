@@ -53,7 +53,8 @@ import static org.assertj.core.api.Assertions.assertThat;
  *
  * The assertions describe what is guaranteed under any interleaving: a seat can
  * be booked exactly once (the unique constraint on event_id + seat_no decides),
- * duplicate Idempotency-Keys produce one reservation, and every state transition
+ * duplicate Idempotency-Keys produce one reservation, and every state
+ * transition
  * is won by exactly one caller, so seats are released exactly once.
  */
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)

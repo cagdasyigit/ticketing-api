@@ -60,7 +60,8 @@ import com.example.ticketing.security.ActorContext;
  * happens only after the status transition was won ({@code cancelIfPending} /
  * {@code cancelIfExpired}), so seats go back exactly once.
  *
- * Authorization: any authenticated user may hold seats; the holder (or an admin)
+ * Authorization: any authenticated user may hold seats; the holder (or an
+ * admin)
  * confirms; the holder, the event's organizer or an admin may cancel. The
  * organizer can therefore see and release bookings on their event but cannot
  * confirm them.

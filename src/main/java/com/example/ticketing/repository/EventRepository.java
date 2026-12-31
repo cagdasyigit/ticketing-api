@@ -15,12 +15,12 @@ import jakarta.persistence.LockModeType;
 
 public interface EventRepository extends JpaRepository<Event, UUID>, JpaSpecificationExecutor<Event> {
 
-    /**
-     * Locks the event row for the duration of the transaction. Used by publish so
-     * the seat map check cannot race a concurrent booking of the same seats.
-     */
-    @Lock(LockModeType.PESSIMISTIC_WRITE)
-    @Query("select e from Event e where e.id = :eventId")
-    Optional<Event> findByIdForUpdate(@Param("eventId") UUID eventId);
+  /**
+   * Locks the event row for the duration of the transaction. Used by publish so
+   * the seat map check cannot race a concurrent booking of the same seats.
+   */
+  @Lock(LockModeType.PESSIMISTIC_WRITE)
+  @Query("select e from Event e where e.id = :eventId")
+  Optional<Event> findByIdForUpdate(@Param("eventId") UUID eventId);
 
 }

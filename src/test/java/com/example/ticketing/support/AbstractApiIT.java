@@ -156,7 +156,9 @@ public abstract class AbstractApiIT {
         return createPublishedEvent(organizerToken, Map.of("rows", rows, "seatsPerRow", seatsPerRow));
     }
 
-    /** Creates and publishes an event that uses the configured default seat grid. */
+    /**
+     * Creates and publishes an event that uses the configured default seat grid.
+     */
     protected UUID createPublishedEvent(String organizerToken) throws Exception {
         return createPublishedEvent(organizerToken, null);
     }

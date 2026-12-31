@@ -16,8 +16,8 @@ public enum ReservationOutcome {
     /** A duplicate Idempotency-Key replayed the recorded response. */
     REPLAYED("replayed"),
 
-	/** One or more of the requested seats were already held. */
-	SEATS_UNAVAILABLE("seats_unavailable"),
+    /** One or more of the requested seats were already held. */
+    SEATS_UNAVAILABLE("seats_unavailable"),
 
     /**
      * A confirm or cancel was refused because the reservation was already final.

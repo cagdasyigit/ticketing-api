@@ -3,7 +3,8 @@ package com.example.ticketing.exception;
 import java.util.List;
 
 /**
- * 409 SEAT_UNAVAILABLE: one or more requested seats are already held. Carries the
+ * 409 SEAT_UNAVAILABLE: one or more requested seats are already held. Carries
+ * the
  * conflicting seat numbers so the problem detail can list them
  * ({@code unavailableSeats}).
  */

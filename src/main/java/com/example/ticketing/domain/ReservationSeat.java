@@ -8,12 +8,15 @@ import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 
 /**
- * One seat of one reservation ({@code event_id} is repeated here on purpose: the
- * unique constraint {@code (event_id, seat_no)} is what makes a second booking of
+ * One seat of one reservation ({@code event_id} is repeated here on purpose:
+ * the
+ * unique constraint {@code (event_id, seat_no)} is what makes a second booking
+ * of
  * the same seat impossible, and it needs the event in the same row).
  *
  * The row exists for as long as the reservation holds the seat: cancelling or
- * letting the hold expire deletes it, which frees the seat for the next booking.
+ * letting the hold expire deletes it, which frees the seat for the next
+ * booking.
  */
 @Entity
 @Table(name = "reservation_seats")

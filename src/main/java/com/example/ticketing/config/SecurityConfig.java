@@ -34,7 +34,8 @@ public class SecurityConfig {
 			"/api/auth/refresh" };
 
 	/**
-	 * Readable without a token: published discovery, the uniform event detail and the
+	 * Readable without a token: published discovery, the uniform event detail and
+	 * the
 	 * seat map of an event.
 	 */
 	private static final String[] PUBLIC_GET_ENDPOINTS = { "/api/events/public", "/api/events/*",

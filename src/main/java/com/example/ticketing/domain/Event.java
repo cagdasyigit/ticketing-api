@@ -78,8 +78,10 @@ public class Event {
 
     /**
      * Seats held by PENDING and CONFIRMED reservations live in
-     * {@code reservation_seats}, one row per (event, seat). This entity only owns the
-     * grid those seats come from; {@code capacity} is stored as rows x seatsPerRow so
+     * {@code reservation_seats}, one row per (event, seat). This entity only owns
+     * the
+     * grid those seats come from; {@code capacity} is stored as rows x seatsPerRow
+     * so
      * list sorting and responses do not have to recompute it.
      */
 

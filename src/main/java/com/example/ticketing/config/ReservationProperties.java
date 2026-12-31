@@ -13,7 +13,8 @@ import com.example.ticketing.seats.SeatMap;
 /**
  * Reservation settings. Besides the hold lifetime and the per-reservation seat
  * limit this carries the <em>default seat map</em>: the grid an event gets when
- * its own request does not describe one (rows A-G, 30 seats per row = 210 seats).
+ * its own request does not describe one (rows A-G, 30 seats per row = 210
+ * seats).
  * Events copy the grid at creation, so changing these values later only affects
  * new events.
  */
@@ -60,7 +61,8 @@ public class ReservationProperties implements InitializingBean {
      * The configured default grid, normalised (row labels trimmed and upper cased).
      *
      * @throws IllegalArgumentException when the configuration is invalid; the bean
-     *                                  lifecycle already rejects that at startup, see
+     *                                  lifecycle already rejects that at startup,
+     *                                  see
      *                                  {@link #afterPropertiesSet()}
      */
     public SeatMap defaultSeatMap() {

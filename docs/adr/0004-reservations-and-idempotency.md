@@ -1,6 +1,10 @@
 # ADR 0004 — Reservations: no oversell, holds and idempotent booking
 
-Status: Accepted
+Status: Accepted. **Seat allocation is superseded by [ADR 0006](0006-seat-number-reservations.md)**
+(seats are booked by number from a seat grid, enforced by a unique constraint on
+`reservation_seats` instead of the `reserved_seats` counter described in section 1). The hold
+lifecycle, the strict state machine, the expiry sweep and the idempotency design below still
+apply unchanged.
 
 ## Context
 

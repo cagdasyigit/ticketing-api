@@ -7,7 +7,8 @@ import java.util.Optional;
 import java.util.Set;
 
 /**
- * Rectangular seat grid: the ordered row labels plus the number of seats in every
+ * Rectangular seat grid: the ordered row labels plus the number of seats in
+ * every
  * row. With rows {@code A..G} and 30 seats per row the grid holds 210 seats
  * ({@code A1} .. {@code G30}).
  *
@@ -45,7 +46,8 @@ public record SeatMap(List<String> rows, int seatsPerRow) {
     }
 
     /**
-     * Validates a grid; {@code null} means valid, otherwise the first problem found.
+     * Validates a grid; {@code null} means valid, otherwise the first problem
+     * found.
      */
     public static String validate(List<String> rows, int seatsPerRow) {
         if (rows == null || rows.isEmpty()) {
@@ -95,7 +97,9 @@ public record SeatMap(List<String> rows, int seatsPerRow) {
                 .filter(seat -> rows.contains(seat.row()) && seat.number() <= seatsPerRow);
     }
 
-    /** True when {@code seatNo} is a seat of this grid (canonical form expected). */
+    /**
+     * True when {@code seatNo} is a seat of this grid (canonical form expected).
+     */
     public boolean contains(String seatNo) {
         return position(seatNo).isPresent();
     }

@@ -25,7 +25,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 /**
  * Reservation lifecycle over the real HTTP stack: hold seat numbers, replay the
- * same Idempotency-Key, confirm, cancel, list, expire, the seat map view and the
+ * same Idempotency-Key, confirm, cancel, list, expire, the seat map view and
+ * the
  * layout guard on event revisions.
  */
 class ReservationFlowIT extends AbstractApiIT {

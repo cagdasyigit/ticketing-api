@@ -7,7 +7,8 @@ import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotEmpty;
 
 /**
- * Optional seat grid on an event request. Omitting it on {@code POST /api/events}
+ * Optional seat grid on an event request. Omitting it on
+ * {@code POST /api/events}
  * uses the configured default (rows A-G, 30 seats per row); on
  * {@code PUT /api/events/{id}} it keeps the event's current grid.
  *

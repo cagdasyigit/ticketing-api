@@ -9,7 +9,8 @@ import java.util.regex.Pattern;
 
 /**
  * Seat label helpers. A seat label is the row label followed by the seat number
- * ({@code A7}): row labels are 1-4 letters and the number is 1-based, so a label
+ * ({@code A7}): row labels are 1-4 letters and the number is 1-based, so a
+ * label
  * always parses unambiguously.
  */
 public final class SeatLabels {
@@ -21,7 +22,8 @@ public final class SeatLabels {
 
     private static final Pattern ROW_LABEL = Pattern.compile("[A-Z]{1," + MAX_ROW_LABEL_LENGTH + "}");
 
-    private static final Pattern SEAT_LABEL = Pattern.compile("([A-Z]{1," + MAX_ROW_LABEL_LENGTH + "})([1-9][0-9]{0,3})");
+    private static final Pattern SEAT_LABEL = Pattern
+            .compile("([A-Z]{1," + MAX_ROW_LABEL_LENGTH + "})([1-9][0-9]{0,3})");
 
     private SeatLabels() {
     }
