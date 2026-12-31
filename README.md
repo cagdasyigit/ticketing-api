@@ -403,7 +403,8 @@ curl -i -X POST localhost:8080/api/events/$EVENT_ID/reservations \
   -H 'Content-Type: application/json' -d '{"seats":2}'
 
 # 2. retry the same call (network hiccup, double click): same reservation, no second hold
-#    HTTP/1.1 201 … Idempotency-Replayed: true   Location: /api/reservations/$RESERVATION_ID
+#    HTTP/1.1 201 … the stored body, Idempotency-Replayed: true, Cache-Control: no-store
+#    (a replay carries no Location header — the original 201 did)
 curl -i -X POST localhost:8080/api/events/$EVENT_ID/reservations \
   -H "Authorization: Bearer $TOKEN" -H 'Idempotency-Key: 6f2f2ad3-booking-1' \
   -H 'Content-Type: application/json' -d '{"seats":2}'
