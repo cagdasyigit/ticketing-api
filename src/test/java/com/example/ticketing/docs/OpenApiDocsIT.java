@@ -34,6 +34,7 @@ class OpenApiDocsIT extends AbstractApiIT {
         assertThat(paths.has("/api/users/me")).isTrue();
         assertThat(paths.has("/api/events")).isTrue();
         assertThat(paths.has("/api/events/{id}")).isTrue();
+        assertThat(paths.has("/api/events/{id}/seats")).isTrue();
         assertThat(paths.has("/api/events/public")).isTrue();
         assertThat(paths.has("/api/events/{eventId}/reservations")).isTrue();
         assertThat(paths.has("/api/reservations/{reservationId}")).isTrue();
@@ -64,6 +65,21 @@ class OpenApiDocsIT extends AbstractApiIT {
         assertThat(paths.get("/api/auth/login").get("post").has("security")).isFalse();
         assertThat(paths.get("/api/events/public").get("get").has("security")).isFalse();
         assertThat(paths.get("/api/events/{id}").get("get").has("security")).isFalse();
+        assertThat(paths.get("/api/events/{id}/seats").get("get").has("security")).isFalse();
+    }
+
+    @Test
+    void theBookingBodyIsASeatNumberListAndTheEventBodyTakesAnOptionalSeatMap() throws Exception {
+        JsonNode schemas = body(getAs("/v3/api-docs", null)).get("components").get("schemas");
+
+        JsonNode booking = schemas.get("ReservationRequest").get("properties").get("seatNumbers");
+        assertThat(booking.get("type").asString()).isEqualTo("array");
+        assertThat(booking.get("items").get("type").asString()).isEqualTo("string");
+        assertThat(schemas.get("ReservationResponse").get("properties").has("seatNumbers")).isTrue();
+
+        JsonNode eventBody = schemas.get("EventRequest").get("properties");
+        assertThat(eventBody.has("seatMap")).isTrue();
+        assertThat(eventBody.has("capacity")).isFalse();
     }
 
     @Test

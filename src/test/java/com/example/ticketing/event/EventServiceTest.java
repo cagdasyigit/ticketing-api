@@ -23,6 +23,7 @@ import org.springframework.data.jpa.domain.Specification;
 import org.springframework.security.access.AccessDeniedException;
 
 import com.example.ticketing.audit.AuditService;
+import com.example.ticketing.config.ReservationProperties;
 import com.example.ticketing.enums.AuditAction;
 import com.example.ticketing.domain.Event;
 import com.example.ticketing.domain.EventDraft;
@@ -32,12 +33,18 @@ import com.example.ticketing.dto.EventRequest;
 import com.example.ticketing.dto.EventResponse;
 import com.example.ticketing.dto.ManagedEventResponse;
 import com.example.ticketing.dto.PageResponse;
+import com.example.ticketing.dto.SeatMapRequest;
+import com.example.ticketing.dto.SeatMapResponse;
 import com.example.ticketing.exception.BadRequestException;
 import com.example.ticketing.exception.ConflictException;
 import com.example.ticketing.exception.ErrorCode;
 import com.example.ticketing.exception.ResourceNotFoundException;
 import com.example.ticketing.repository.EventDraftRepository;
 import com.example.ticketing.repository.EventRepository;
+import com.example.ticketing.repository.ReservationSeatRepository;
+import com.example.ticketing.repository.SeatStatus;
+import com.example.ticketing.enums.ReservationStatus;
+import com.example.ticketing.seats.SeatMap;
 import com.example.ticketing.security.ActorContext;
 import com.example.ticketing.service.EventService;
 
@@ -80,14 +87,17 @@ class EventServiceTest {
         private EventDraftRepository eventDraftRepository;
 
         @Mock
+        private ReservationSeatRepository reservationSeatRepository;
+
+        @Mock
         private AuditService auditService;
 
         private EventService eventService;
 
         @BeforeEach
         void setUp() {
-                eventService = new EventService(eventRepository, eventDraftRepository, auditService,
-                                Clock.fixed(NOW, ZoneOffset.UTC));
+                eventService = new EventService(eventRepository, eventDraftRepository, reservationSeatRepository,
+                                auditService, new ReservationProperties(), Clock.fixed(NOW, ZoneOffset.UTC));
         }
 
         @Test
@@ -109,7 +119,7 @@ class EventServiceTest {
         @Test
         void createRejectsEventsThatStartInThePast() {
                 EventRequest past = new EventRequest("Concert", "Hall", NOW.minusSeconds(1),
-                                NOW.plusSeconds(3600), 100);
+                                NOW.plusSeconds(3600), new SeatMapRequest(List.of("A"), 100));
 
                 assertThatExceptionOfType(BadRequestException.class)
                                 .isThrownBy(() -> eventService.create(past, OWNER, CLIENT))
@@ -118,17 +128,37 @@ class EventServiceTest {
         }
 
         @Test
-        void createRejectsInvertedTimeRangeAndOutOfRangeCapacity() {
+        void createRejectsInvertedTimeRangeAndAnInvalidSeatMap() {
                 assertThatExceptionOfType(BadRequestException.class)
                                 .isThrownBy(() -> eventService.create(
-                                                new EventRequest("Concert", "Hall", STARTS_AT, STARTS_AT, 1),
+                                                new EventRequest("Concert", "Hall", STARTS_AT, STARTS_AT,
+                                                                new SeatMapRequest(List.of("A"), 1)),
                                                 OWNER, CLIENT))
                                 .withMessageContaining("endsAt");
                 assertThatExceptionOfType(BadRequestException.class)
                                 .isThrownBy(() -> eventService.create(
-                                                new EventRequest("Concert", "Hall", STARTS_AT, ENDS_AT, 0),
+                                                new EventRequest("Concert", "Hall", STARTS_AT, ENDS_AT,
+                                                                new SeatMapRequest(List.of("A"), 0)),
                                                 OWNER, CLIENT))
-                                .withMessageContaining("capacity");
+                                .withMessageContaining("seatsPerRow");
+                assertThatExceptionOfType(BadRequestException.class)
+                                .isThrownBy(() -> eventService.create(
+                                                new EventRequest("Concert", "Hall", STARTS_AT, ENDS_AT,
+                                                                new SeatMapRequest(List.of("A", "A"), 5)),
+                                                OWNER, CLIENT))
+                                .withMessageContaining("more than once");
+        }
+
+        @Test
+        void createWithoutASeatMapUsesTheConfiguredDefaultGrid() {
+                EventRequest noSeatMap = new EventRequest("Concert", "Hall", STARTS_AT, ENDS_AT, null);
+
+                ManagedEventResponse response = eventService.create(noSeatMap, OWNER, CLIENT);
+
+                // ReservationProperties default: rows A-G x 30 seats.
+                assertThat(response.seatMap().rows()).containsExactly("A", "B", "C", "D", "E", "F", "G");
+                assertThat(response.seatMap().seatsPerRow()).isEqualTo(30);
+                assertThat(response.capacity()).isEqualTo(210);
         }
 
         @Test
@@ -175,7 +205,7 @@ class EventServiceTest {
 
         @Test
         void updatingAnUnpublishedEventMutatesTheLiveRow() {
-                Event event = Event.draft(OWNER_ID, "Concert", "Hall", STARTS_AT, ENDS_AT, 100,
+                Event event = Event.draft(OWNER_ID, "Concert", "Hall", STARTS_AT, ENDS_AT, grid(100),
                                 NOW.minus(Duration.ofHours(2)));
                 when(eventRepository.findById(event.getId())).thenReturn(Optional.of(event));
 
@@ -215,8 +245,8 @@ class EventServiceTest {
         @Test
         void updatingAPublishedEventWithAnOpenDraftEditsThatDraftInPlace() {
                 Event event = publishedEvent();
-                EventDraft existing = EventDraft.of(event.getId(), "Earlier draft", "Hall", STARTS_AT, ENDS_AT, 100,
-                                NOW.minus(Duration.ofMinutes(30)));
+                EventDraft existing = EventDraft.of(event.getId(), "Earlier draft", "Hall", STARTS_AT, ENDS_AT,
+                                grid(100), NOW.minus(Duration.ofMinutes(30)));
                 when(eventRepository.findById(event.getId())).thenReturn(Optional.of(event));
                 when(eventDraftRepository.findByEventId(event.getId())).thenReturn(Optional.of(existing));
 
@@ -251,7 +281,8 @@ class EventServiceTest {
                 Event event = publishedEvent();
                 EventDraft draft = EventDraft.of(event.getId(), "Revised", "New Hall",
                                 STARTS_AT.plus(Duration.ofDays(1)),
-                                ENDS_AT.plus(Duration.ofDays(1)), 250, NOW.minus(Duration.ofMinutes(10)));
+                                ENDS_AT.plus(Duration.ofDays(1)), new SeatMap(List.of("A"), 250),
+                                NOW.minus(Duration.ofMinutes(10)));
                 when(eventRepository.findByIdForUpdate(event.getId())).thenReturn(Optional.of(event));
                 when(eventDraftRepository.findByEventId(event.getId())).thenReturn(Optional.of(draft));
 
@@ -282,7 +313,7 @@ class EventServiceTest {
         @Test
         void publishingRejectsAnEventWhoseStartHasPassed() {
                 Event event = Event.draft(OWNER_ID, "Old", "Hall", NOW.minus(Duration.ofHours(2)),
-                                NOW.minus(Duration.ofHours(1)), 10, NOW.minus(Duration.ofDays(5)));
+                                NOW.minus(Duration.ofHours(1)), grid(10), NOW.minus(Duration.ofDays(5)));
                 when(eventRepository.findByIdForUpdate(event.getId())).thenReturn(Optional.of(event));
 
                 assertThatExceptionOfType(BadRequestException.class)
@@ -311,7 +342,8 @@ class EventServiceTest {
         @Test
         void listingAttachesPendingDraftsToThePage() {
                 Event event = publishedEvent();
-                EventDraft draft = EventDraft.of(event.getId(), "Revised", "Hall", STARTS_AT, ENDS_AT, 100, NOW);
+                EventDraft draft = EventDraft.of(event.getId(), "Revised", "Hall", STARTS_AT, ENDS_AT, grid(100),
+                                NOW);
                 PageRequest pageable = PageRequest.of(0, 20, Sort.by(Sort.Direction.DESC, "updatedAt"));
                 when(eventRepository.findAll(ArgumentMatchers.<Specification<Event>>any(), eq(pageable)))
                                 .thenReturn(new PageImpl<>(List.of(event), pageable, 1));
@@ -375,12 +407,65 @@ class EventServiceTest {
                 verifyNoInteractions(eventDraftRepository);
         }
 
-        private static EventRequest request(String title, int capacity) {
-                return new EventRequest(title, "Hall", STARTS_AT, ENDS_AT, capacity);
+        @Test
+        void publishingRejectsADraftThatDropsASeatWhichIsStillHeld() {
+                Event event = publishedEvent();
+                EventDraft draft = EventDraft.of(event.getId(), "Revised", "Hall", STARTS_AT, ENDS_AT, grid(4), NOW);
+                when(eventRepository.findByIdForUpdate(event.getId())).thenReturn(Optional.of(event));
+                when(eventDraftRepository.findByEventId(event.getId())).thenReturn(Optional.of(draft));
+                when(reservationSeatRepository.findSeatNosByEventId(event.getId()))
+                                .thenReturn(List.of("A1", "A7"));
+
+                assertThatExceptionOfType(ConflictException.class)
+                                .isThrownBy(() -> eventService.publish(event.getId(), OWNER, CLIENT))
+                                .satisfies(ex -> {
+                                        assertThat(ex.errorCode()).isEqualTo(ErrorCode.SEAT_LAYOUT_CONFLICT);
+                                        assertThat(ex.getMessage()).contains("A7").doesNotContain("A1,");
+                                });
+                assertThat(event.getCapacity()).isEqualTo(100);
+                verify(eventDraftRepository, never()).delete(any());
+                verifyNoInteractions(auditService);
+        }
+
+        @Test
+        void seatMapListsEverySeatWithTheStatusOfItsReservation() {
+                Event event = Event.draft(OWNER_ID, "Concert", "Hall", STARTS_AT, ENDS_AT,
+                                new SeatMap(List.of("A", "B"), 2), NOW.minus(Duration.ofHours(2)));
+                event.publish(NOW.minus(Duration.ofHours(1)));
+                when(eventRepository.findById(event.getId())).thenReturn(Optional.of(event));
+                when(reservationSeatRepository.findSeatStatuses(event.getId()))
+                                .thenReturn(List.of(new SeatStatus("A1", ReservationStatus.CONFIRMED),
+                                                new SeatStatus("B2", ReservationStatus.PENDING)));
+
+                SeatMapResponse map = eventService.seatMap(event.getId(), null, ANONYMOUS);
+
+                assertThat(map.rows()).containsExactly("A", "B");
+                assertThat(map.seatsPerRow()).isEqualTo(2);
+                assertThat(map.capacity()).isEqualTo(4);
+                assertThat(map.seatsAvailable()).isEqualTo(2);
+                assertThat(map.seats()).extracting(seat -> seat.seatNo() + "=" + seat.status())
+                                .containsExactly("A1=CONFIRMED", "A2=AVAILABLE", "B1=AVAILABLE", "B2=HELD");
+
+                SeatMapResponse rowB = eventService.seatMap(event.getId(), "b", ANONYMOUS);
+                assertThat(rowB.seats()).extracting(seat -> seat.seatNo()).containsExactly("B1", "B2");
+                assertThat(rowB.seatsAvailable()).isEqualTo(2);
+
+                assertThatExceptionOfType(BadRequestException.class)
+                                .isThrownBy(() -> eventService.seatMap(event.getId(), "Z", ANONYMOUS))
+                                .withMessageContaining("Unknown seat row");
+        }
+
+        private static EventRequest request(String title, int seatsInRow) {
+                return new EventRequest(title, "Hall", STARTS_AT, ENDS_AT,
+                                new SeatMapRequest(List.of("A"), seatsInRow));
+        }
+
+        private static SeatMap grid(int seatsInRow) {
+                return new SeatMap(List.of("A"), seatsInRow);
         }
 
         private static Event unpublishedEvent() {
-                return Event.draft(OWNER_ID, "Concert", "Hall", STARTS_AT, ENDS_AT, 100,
+                return Event.draft(OWNER_ID, "Concert", "Hall", STARTS_AT, ENDS_AT, grid(100),
                                 NOW.minus(Duration.ofHours(2)));
         }
 

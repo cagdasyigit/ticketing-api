@@ -3,6 +3,7 @@ package com.example.ticketing.event;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
@@ -15,6 +16,7 @@ import com.example.ticketing.enums.AuditAction;
 import com.example.ticketing.domain.Event;
 import com.example.ticketing.enums.Role;
 import com.example.ticketing.domain.User;
+import com.example.ticketing.seats.SeatMap;
 import com.example.ticketing.support.AbstractApiIT;
 
 import tools.jackson.databind.JsonNode;
@@ -116,6 +118,50 @@ class EventFlowIT extends AbstractApiIT {
     }
 
     @Test
+    void createWithoutASeatMapUsesTheConfiguredDefaultGrid() throws Exception {
+        MvcResult created = postJson("/api/events",
+                Map.of("title", "Default grid", "venue", "Hall", "startsAt", STARTS_AT.toString(), "endsAt",
+                        ENDS_AT.toString()),
+                organizerToken);
+
+        assertThat(created.getResponse().getStatus()).isEqualTo(201);
+        JsonNode body = body(created);
+        // app.reservations.seat-map: rows A-G, 30 seats per row.
+        assertThat(body.get("seatMap").get("rows").toString())
+                .isEqualTo("[\"A\",\"B\",\"C\",\"D\",\"E\",\"F\",\"G\"]");
+        assertThat(body.get("seatMap").get("seatsPerRow").asInt()).isEqualTo(30);
+        assertThat(body.get("capacity").asInt()).isEqualTo(210);
+        assertThat(body.get("seatsAvailable").asInt()).isEqualTo(210);
+    }
+
+    @Test
+    void createRejectsAnInvalidSeatMap() throws Exception {
+        Map<String, Object> duplicateRows = new LinkedHashMap<>(
+                Map.of("title", "Bad grid", "venue", "Hall", "startsAt", STARTS_AT.toString(), "endsAt",
+                        ENDS_AT.toString()));
+        duplicateRows.put("seatMap", Map.of("rows", List.of("A", "A"), "seatsPerRow", 5));
+        MvcResult duplicate = postJson("/api/events", duplicateRows, organizerToken);
+        assertThat(duplicate.getResponse().getStatus()).isEqualTo(400);
+        assertThat(body(duplicate).get("code").asString()).isEqualTo("INVALID_REQUEST");
+        assertThat(body(duplicate).get("detail").asString()).contains("more than once");
+
+        Map<String, Object> zeroSeats = new LinkedHashMap<>(
+                Map.of("title", "Bad grid", "venue", "Hall", "startsAt", STARTS_AT.toString(), "endsAt",
+                        ENDS_AT.toString()));
+        zeroSeats.put("seatMap", Map.of("rows", List.of("A"), "seatsPerRow", 0));
+        MvcResult zero = postJson("/api/events", zeroSeats, organizerToken);
+        assertThat(zero.getResponse().getStatus()).isEqualTo(400);
+        assertThat(body(zero).get("detail").asString()).contains("seatsPerRow");
+
+        Map<String, Object> emptyRows = new LinkedHashMap<>(
+                Map.of("title", "Bad grid", "venue", "Hall", "startsAt", STARTS_AT.toString(), "endsAt",
+                        ENDS_AT.toString()));
+        emptyRows.put("seatMap", Map.of("rows", List.of(), "seatsPerRow", 5));
+        MvcResult empty = postJson("/api/events", emptyRows, organizerToken);
+        assertThat(empty.getResponse().getStatus()).isEqualTo(400);
+    }
+
+    @Test
     void updatingAnUnpublishedEventEditsItInPlace() throws Exception {
         String eventId = createAndGetId(organizerToken, "Concert", "Hall", STARTS_AT, ENDS_AT, 100);
 
@@ -126,6 +172,7 @@ class EventFlowIT extends AbstractApiIT {
         JsonNode body = body(updated);
         assertThat(body.get("title").asString()).isEqualTo("New title");
         assertThat(body.get("capacity").asInt()).isEqualTo(250);
+        assertThat(body.get("seatMap").get("seatsPerRow").asInt()).isEqualTo(250);
         assertThat(body.get("published").asBoolean()).isFalse();
         assertThat(body.get("pendingDraft").isNull()).isTrue();
         assertThat(body.get("version").asLong()).isEqualTo(1);
@@ -204,7 +251,8 @@ class EventFlowIT extends AbstractApiIT {
     void publishingAnEventThatHasAlreadyStartedIsRejected() throws Exception {
         String eventId = createAndGetId(organizerToken, "Concert", "Hall", STARTS_AT, ENDS_AT, 100);
         Event event = eventRepository.findById(java.util.UUID.fromString(eventId)).orElseThrow();
-        event.updateContent("Concert", "Hall", inDays(-2), inDays(-1), 100, clock.instant());
+        event.updateContent("Concert", "Hall", inDays(-2), inDays(-1), new SeatMap(List.of("A"), 100),
+                clock.instant());
         eventRepository.save(event);
 
         MvcResult publish = publish(eventId, organizerToken);
@@ -317,7 +365,7 @@ class EventFlowIT extends AbstractApiIT {
     private static Map<String, Object> eventPayload(String title, String venue, Instant startsAt, Instant endsAt,
             int capacity) {
         return Map.of("title", title, "venue", venue, "startsAt", startsAt.toString(), "endsAt", endsAt.toString(),
-                "capacity", capacity);
+                "seatMap", Map.of("rows", List.of("A"), "seatsPerRow", capacity));
     }
 
 }

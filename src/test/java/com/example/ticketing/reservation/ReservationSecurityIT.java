@@ -1,5 +1,6 @@
 package com.example.ticketing.reservation;
 
+import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 
@@ -53,15 +54,16 @@ class ReservationSecurityIT extends AbstractApiIT {
         customerToken = accessToken("customer@example.com");
         otherCustomerToken = accessToken("customer2@example.com");
 
-        eventId = createPublishedEvent(organizerToken, 10);
-        MvcResult booked = postBooking(bookingPath(), Map.of("seats", 2), customerToken, "key-1");
+        eventId = createPublishedEvent(organizerToken, List.of("A"), 10);
+        MvcResult booked = postBooking(bookingPath(), Map.of("seatNumbers", List.of("A1", "A2")), customerToken,
+                "key-1");
         assertThat(booked.getResponse().getStatus()).isEqualTo(201);
         reservationId = body(booked).get("id").asString();
     }
 
     @Test
     void bookingRequiresAuthentication() throws Exception {
-        MvcResult anonymous = postBooking(bookingPath(), Map.of("seats", 1), null, "key-anon");
+        MvcResult anonymous = postBooking(bookingPath(), Map.of("seatNumbers", List.of("A1")), null, "key-anon");
 
         assertThat(anonymous.getResponse().getStatus()).isEqualTo(401);
         assertThat(anonymous.getResponse().getHeader("WWW-Authenticate")).startsWith("Bearer");
@@ -69,8 +71,10 @@ class ReservationSecurityIT extends AbstractApiIT {
 
     @Test
     void anyAuthenticatedUserMayBookIncludingTheOrganizer() throws Exception {
-        MvcResult asOrganizer = postBooking(bookingPath(), Map.of("seats", 1), organizerToken, "key-org");
-        MvcResult asOtherCustomer = postBooking(bookingPath(), Map.of("seats", 1), otherCustomerToken, "key-other");
+        MvcResult asOrganizer = postBooking(bookingPath(), Map.of("seatNumbers", List.of("A3")), organizerToken,
+                "key-org");
+        MvcResult asOtherCustomer = postBooking(bookingPath(), Map.of("seatNumbers", List.of("A4")),
+                otherCustomerToken, "key-other");
 
         assertThat(asOrganizer.getResponse().getStatus()).isEqualTo(201);
         assertThat(asOtherCustomer.getResponse().getStatus()).isEqualTo(201);
@@ -122,14 +126,15 @@ class ReservationSecurityIT extends AbstractApiIT {
         assertThat(body(cancel).get("status").asString()).isEqualTo("CANCELLED");
 
         // A fresh hold is confirmed by its holder…
-        MvcResult second = postBooking(bookingPath(), Map.of("seats", 1), otherCustomerToken, "key-2");
+        MvcResult second = postBooking(bookingPath(), Map.of("seatNumbers", List.of("A1")), otherCustomerToken,
+                "key-2");
         assertThat(second.getResponse().getStatus()).isEqualTo(201);
         String secondId = body(second).get("id").asString();
         assertThat(postWithoutBody("/api/reservations/" + secondId + "/confirm", otherCustomerToken).getResponse()
                 .getStatus()).isEqualTo(200);
 
         // …but the event's organizer cannot confirm it, only cancel it.
-        MvcResult third = postBooking(bookingPath(), Map.of("seats", 1), customerToken, "key-3");
+        MvcResult third = postBooking(bookingPath(), Map.of("seatNumbers", List.of("A2")), customerToken, "key-3");
         String thirdId = body(third).get("id").asString();
         assertThat(postWithoutBody("/api/reservations/" + thirdId + "/confirm", organizerToken).getResponse()
                 .getStatus()).isEqualTo(403);
@@ -142,7 +147,8 @@ class ReservationSecurityIT extends AbstractApiIT {
         assertThat(postWithoutBody(cancelPath(), adminToken).getResponse().getStatus()).isEqualTo(200);
         assertThat(seatsAvailable()).isEqualTo(10);
 
-        MvcResult booked = postBooking(bookingPath(), Map.of("seats", 1), customerToken, "key-admin");
+        MvcResult booked = postBooking(bookingPath(), Map.of("seatNumbers", List.of("A1")), customerToken,
+                "key-admin");
         String id = body(booked).get("id").asString();
         MvcResult confirmed = postWithoutBody("/api/reservations/" + id + "/confirm", adminToken);
 

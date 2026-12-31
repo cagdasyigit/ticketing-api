@@ -28,6 +28,7 @@ import com.example.ticketing.dto.EventRequest;
 import com.example.ticketing.dto.EventResponse;
 import com.example.ticketing.dto.ManagedEventResponse;
 import com.example.ticketing.dto.PageResponse;
+import com.example.ticketing.dto.SeatMapResponse;
 import com.example.ticketing.security.ActorContext;
 import com.example.ticketing.service.EventService;
 
@@ -71,6 +72,17 @@ public class EventController {
         return eventService.getById(id, ActorContext.of(jwt));
     }
 
+    /**
+     * Seat map: the grid plus every seat's status. Same visibility rule as the
+     * event detail; {@code row} narrows the listing to one row.
+     */
+    @GetMapping("/{id}/seats")
+    @Operation(summary = "Seat map", description = "Public for published events. Every seat with status AVAILABLE, HELD or CONFIRMED; optional row=A narrows the listing to one row")
+    public SeatMapResponse seatMap(@PathVariable UUID id, @RequestParam(required = false) @Nullable String row,
+            @AuthenticationPrincipal @Nullable Jwt jwt) {
+        return eventService.seatMap(id, row, ActorContext.of(jwt));
+    }
+
     @PutMapping("/{id}")
     @SecurityRequirement(name = OpenApiConfig.BEARER_AUTH)
     @Operation(summary = "Replace event content", description = "Unpublished: edits in place. Published: writes a single pending draft (see pendingDraft) and leaves the live content alone")
@@ -81,7 +93,7 @@ public class EventController {
 
     @PostMapping("/{id}/publish")
     @SecurityRequirement(name = OpenApiConfig.BEARER_AUTH)
-    @Operation(summary = "Publish the event or apply its pending draft", description = "Rejected when the event already started, or when a draft's capacity is below the seats already reserved")
+    @Operation(summary = "Publish the event or apply its pending draft", description = "Rejected when the event already started, or when the draft's seat map drops a seat that is still held (409 SEAT_LAYOUT_CONFLICT)")
     public ManagedEventResponse publish(@PathVariable UUID id, @AuthenticationPrincipal @Nullable Jwt jwt,
             HttpServletRequest httpRequest) {
         return eventService.publish(id, ActorContext.of(jwt), ClientRequestContext.from(httpRequest));

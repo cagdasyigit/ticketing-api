@@ -1,6 +1,7 @@
 package com.example.ticketing.event;
 
 import java.time.Instant;
+import java.util.List;
 import java.util.Map;
 
 import org.junit.jupiter.api.BeforeEach;
@@ -155,7 +156,8 @@ class EventDiscoveryIT extends AbstractApiIT {
     private String createDraft(String title, String venue, Instant startsAt, int capacity) throws Exception {
         MvcResult created = postJson("/api/events",
                 Map.of("title", title, "venue", venue, "startsAt", startsAt.toString(),
-                        "endsAt", startsAt.plusSeconds(7200).toString(), "capacity", capacity),
+                        "endsAt", startsAt.plusSeconds(7200).toString(), "seatMap",
+                        Map.of("rows", List.of("A"), "seatsPerRow", capacity)),
                 organizerToken);
         assertThat(created.getResponse().getStatus()).isEqualTo(201);
         return body(created).get("id").asString();

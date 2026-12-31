@@ -125,9 +125,9 @@ class ActuatorIT extends AbstractApiIT {
         saveUser(ADMIN, Role.ADMIN);
         saveUser(ORGANIZER, Role.ORGANIZER);
         String organizerToken = accessToken(ORGANIZER);
-        UUID eventId = createPublishedEvent(organizerToken, 10);
-        String bookingPath = "/api/events/" + eventId + "/reservations";
-        Map<String, Object> payload = Map.of("seats", 2);
+		UUID eventId = createPublishedEvent(organizerToken, List.of("A"), 10);
+		String bookingPath = "/api/events/" + eventId + "/reservations";
+		Map<String, Object> payload = Map.of("seatNumbers", List.of("A1", "A2"));
 
         assertThat(postBooking(bookingPath, payload, organizerToken, "actuator-metrics-created")
                 .getResponse().getStatus()).isEqualTo(201);

@@ -72,7 +72,7 @@ public class ReservationController {
     }
 
     @PostMapping("/events/{eventId}/reservations")
-    @Operation(summary = "Hold seats", description = "Any authenticated user. Required header: Idempotency-Key (same key + same body replays; same key + different body is 409 IDEMPOTENCY_KEY_REUSED). 201 with Location: /api/reservations/{id}")
+    @Operation(summary = "Hold seats", description = "Any authenticated user. Required header: Idempotency-Key (same key + same body replays; same key + different body is 409 IDEMPOTENCY_KEY_REUSED). 201 with Location: /api/reservations/{id}; 409 SEAT_UNAVAILABLE with unavailableSeats when a requested seat is already held")
     public ResponseEntity<ReservationResponse> create(@PathVariable UUID eventId,
             @Valid @RequestBody ReservationRequest request,
             @Parameter(description = "Client-generated key, unique per user and endpoint, at most 255 characters", required = true, example = "6f2f2ad3-booking-1", schema = @Schema(type = "string")) @RequestHeader(value = IDEMPOTENCY_KEY_HEADER, required = false) @Nullable String idempotencyKey,
@@ -91,7 +91,7 @@ public class ReservationController {
 
         return switch (outcome) {
             case BookingOutcome.Created created -> {
-                ReservationResponse body = ReservationResponse.from(created.reservation());
+                ReservationResponse body = created.response();
                 yield ResponseEntity.created(URI.create("/api/reservations/" + body.id())).body(body);
             }
             case BookingOutcome.Replayed replayed -> ResponseEntity.status(replayed.status())

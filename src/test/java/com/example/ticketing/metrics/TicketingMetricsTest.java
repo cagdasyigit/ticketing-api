@@ -25,10 +25,10 @@ class TicketingMetricsTest {
     void reservationCountsTheOutcomeItWasGivenAndLeavesTheOtherSeriesAlone() {
         metrics.reservation(ReservationOutcome.CREATED);
         metrics.reservation(ReservationOutcome.CREATED);
-        metrics.reservation(ReservationOutcome.INSUFFICIENT_SEATS);
+        metrics.reservation(ReservationOutcome.SEATS_UNAVAILABLE);
 
         assertThat(counter(ReservationOutcome.CREATED).count()).isEqualTo(2.0);
-        assertThat(counter(ReservationOutcome.INSUFFICIENT_SEATS).count()).isEqualTo(1.0);
+        assertThat(counter(ReservationOutcome.SEATS_UNAVAILABLE).count()).isEqualTo(1.0);
         assertThat(counter(ReservationOutcome.REPLAYED).count()).isZero();
     }
 

@@ -40,6 +40,10 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
 	@ExceptionHandler(ApiException.class)
 	ResponseEntity<ProblemDetail> handleApiException(ApiException ex, HttpServletRequest request) {
 		ProblemDetail problem = problemDetailWriter.problem(ex.errorCode(), ex.getMessage(), request);
+		if (ex instanceof SeatUnavailableException seats) {
+			// Which seats collided is part of the contract: the client can offer the rest.
+			problem.setProperty("unavailableSeats", seats.unavailableSeats());
+		}
 		return ResponseEntity.status(ex.errorCode().status())
 				.contentType(MediaType.APPLICATION_PROBLEM_JSON)
 				.body(problem);

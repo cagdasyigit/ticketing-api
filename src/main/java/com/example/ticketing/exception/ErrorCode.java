@@ -33,10 +33,10 @@ public enum ErrorCode {
 	IDEMPOTENCY_IN_PROGRESS(HttpStatus.CONFLICT, "A request with this Idempotency-Key is still in progress"),
 	EVENT_NOT_PUBLISHED(HttpStatus.CONFLICT, "Event is not published"),
 	EVENT_ALREADY_STARTED(HttpStatus.CONFLICT, "Event has already started"),
-	INSUFFICIENT_SEATS(HttpStatus.CONFLICT, "Not enough seats available"),
+	SEAT_UNAVAILABLE(HttpStatus.CONFLICT, "Seat is not available"),
 	RESERVATION_INVALID_STATE(HttpStatus.CONFLICT, "Reservation is not in a valid state for this operation"),
 	RESERVATION_EXPIRED(HttpStatus.CONFLICT, "Reservation has expired"),
-	EVENT_CAPACITY_BELOW_RESERVATIONS(HttpStatus.CONFLICT, "Capacity cannot be lower than reserved seats"),
+	SEAT_LAYOUT_CONFLICT(HttpStatus.CONFLICT, "Seat map conflicts with existing reservations"),
 
 	RATE_LIMIT_EXCEEDED(HttpStatus.TOO_MANY_REQUESTS, "Too many requests"),
 

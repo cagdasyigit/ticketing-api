@@ -34,9 +34,11 @@ public class SecurityConfig {
 			"/api/auth/refresh" };
 
 	/**
-	 * Readable without a token: published discovery and the uniform event detail.
+	 * Readable without a token: published discovery, the uniform event detail and the
+	 * seat map of an event.
 	 */
-	private static final String[] PUBLIC_GET_ENDPOINTS = { "/api/events/public", "/api/events/*" };
+	private static final String[] PUBLIC_GET_ENDPOINTS = { "/api/events/public", "/api/events/*",
+			"/api/events/*/seats" };
 
 	/**
 	 * API documentation and the Swagger UI assets. The page itself is only

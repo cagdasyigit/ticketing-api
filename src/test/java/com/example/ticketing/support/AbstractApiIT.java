@@ -3,6 +3,8 @@ package com.example.ticketing.support;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
+import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
@@ -147,12 +149,29 @@ public abstract class AbstractApiIT {
     }
 
     /**
-     * Creates an event as the given organizer and publishes it, returning its id.
+     * Creates an event with an explicit seat grid (rows x seatsPerRow) as the given
+     * organizer and publishes it, returning its id.
      */
-    protected UUID createPublishedEvent(String organizerToken, int capacity) throws Exception {
+    protected UUID createPublishedEvent(String organizerToken, List<String> rows, int seatsPerRow) throws Exception {
+        return createPublishedEvent(organizerToken, Map.of("rows", rows, "seatsPerRow", seatsPerRow));
+    }
+
+    /** Creates and publishes an event that uses the configured default seat grid. */
+    protected UUID createPublishedEvent(String organizerToken) throws Exception {
+        return createPublishedEvent(organizerToken, null);
+    }
+
+    private UUID createPublishedEvent(String organizerToken, @Nullable Map<String, Object> seatMap)
+            throws Exception {
         Instant startsAt = inDays(7);
-        Map<String, Object> payload = Map.of("title", "Reservation Test Event", "venue", "Main Hall", "startsAt",
-                startsAt.toString(), "endsAt", startsAt.plusSeconds(7200).toString(), "capacity", capacity);
+        Map<String, Object> payload = new LinkedHashMap<>();
+        payload.put("title", "Reservation Test Event");
+        payload.put("venue", "Main Hall");
+        payload.put("startsAt", startsAt.toString());
+        payload.put("endsAt", startsAt.plusSeconds(7200).toString());
+        if (seatMap != null) {
+            payload.put("seatMap", seatMap);
+        }
         MvcResult created = postJson("/api/events", payload, organizerToken);
         assertThat(created.getResponse().getStatus()).isEqualTo(201);
         UUID eventId = UUID.fromString(body(created).get("id").asString());

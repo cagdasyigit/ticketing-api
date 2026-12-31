@@ -16,8 +16,8 @@ public enum ReservationOutcome {
     /** A duplicate Idempotency-Key replayed the recorded response. */
     REPLAYED("replayed"),
 
-    /** The seat claim found fewer free seats than requested. */
-    INSUFFICIENT_SEATS("insufficient_seats"),
+	/** One or more of the requested seats were already held. */
+	SEATS_UNAVAILABLE("seats_unavailable"),
 
     /**
      * A confirm or cancel was refused because the reservation was already final.

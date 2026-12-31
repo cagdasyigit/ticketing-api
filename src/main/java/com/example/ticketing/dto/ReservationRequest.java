@@ -1,17 +1,17 @@
 package com.example.ticketing.dto;
 
+import java.util.List;
+
 import io.swagger.v3.oas.annotations.media.Schema;
-import jakarta.validation.constraints.Min;
+import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.NotEmpty;
 
 /**
- * @param seats number of seats to hold; a sane lower bound is Bean Validation,
- *              the
- *              business upper bound
- *              (`app.reservations.max-seats-per-reservation`) is enforced by
- *              the
- *              service because it comes from configuration.
+ * @param seatNumbers seat labels to hold, e.g. {@code ["A1","A7"]}; the list shape
+ *                    is Bean Validation, the event's grid, duplicates and the
+ *                    configured per-reservation limit are checked by the service.
  */
-@Schema(description = "A request to hold seats on a published event")
+@Schema(description = "Seat numbers to hold on a published event")
 public record ReservationRequest(
-        @Schema(description = "How many seats to hold; 1 up to the configured per-reservation limit (default 5)", example = "2") @Min(1) int seats) {
+        @Schema(description = "Seat numbers, e.g. A1 or G30; 1 up to the configured per-reservation limit (default 5)", example = "[\"A1\",\"A2\"]") @NotEmpty List<@NotBlank String> seatNumbers) {
 }

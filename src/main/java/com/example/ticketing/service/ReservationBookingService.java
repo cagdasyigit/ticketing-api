@@ -1,17 +1,19 @@
 package com.example.ticketing.service;
 
+import java.util.List;
 import java.util.UUID;
 
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
 
-import com.example.ticketing.domain.Reservation;
 import com.example.ticketing.dto.ClientRequestContext;
 import com.example.ticketing.dto.ReservationRequest;
 import com.example.ticketing.dto.ReservationResponse;
 import com.example.ticketing.exception.DuplicateIdempotencyKeyException;
+import com.example.ticketing.exception.SeatUnavailableException;
 import com.example.ticketing.metrics.ReservationOutcome;
 import com.example.ticketing.metrics.TicketingMetrics;
+import com.example.ticketing.seats.SeatLabels;
 import com.example.ticketing.security.ActorContext;
 
 import tools.jackson.databind.json.JsonMapper;
@@ -50,9 +52,9 @@ public class ReservationBookingService {
             ClientRequestContext context, String endpoint, String idempotencyKey) {
         String requestHash = idempotencyService.fingerprint(endpoint, request);
         try {
-            Reservation reservation = reservationService.createPending(eventId, request, actor, context, endpoint,
-                    idempotencyKey, requestHash);
-            return new BookingOutcome.Created(reservation);
+            ReservationResponse created = reservationService.createPending(eventId, request, actor, context,
+                    endpoint, idempotencyKey, requestHash);
+            return new BookingOutcome.Created(created);
         } catch (DuplicateIdempotencyKeyException duplicate) {
             UUID userId = actor.userId();
             if (userId == null) {
@@ -63,13 +65,22 @@ public class ReservationBookingService {
             metrics.reservation(ReservationOutcome.REPLAYED);
             return new BookingOutcome.Replayed(stored.status(),
                     jsonMapper.readValue(stored.body(), ReservationResponse.class));
+        } catch (SeatUnavailableException unavailable) {
+            if (!unavailable.unavailableSeats().isEmpty()) {
+                throw unavailable;
+            }
+            // The attempt lost the unique-constraint race and its transaction is already
+            // rolled back; a fresh read names the seats that were taken meanwhile.
+            List<String> taken = reservationService.takenSeats(eventId,
+                    request.seatNumbers().stream().map(SeatLabels::normalise).toList());
+            throw new SeatUnavailableException(taken);
         }
     }
 
     public sealed interface BookingOutcome {
 
         /** Freshly created reservation; respond 201 with a Location header. */
-        record Created(Reservation reservation) implements BookingOutcome {
+        record Created(ReservationResponse response) implements BookingOutcome {
         }
 
         /**

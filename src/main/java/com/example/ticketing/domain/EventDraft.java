@@ -3,6 +3,8 @@ package com.example.ticketing.domain;
 import java.time.Instant;
 import java.util.UUID;
 
+import com.example.ticketing.seats.SeatMap;
+
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.Id;
@@ -42,6 +44,13 @@ public class EventDraft {
     @Column(nullable = false)
     private int capacity;
 
+    /** Canonical comma separated seat row labels, e.g. {@code A,B,C}. */
+    @Column(name = "seat_rows", nullable = false, length = 200)
+    private String seatRows;
+
+    @Column(name = "seats_per_row", nullable = false)
+    private int seatsPerRow;
+
     @Version
     @Column(nullable = false)
     private long version;
@@ -55,7 +64,7 @@ public class EventDraft {
     protected EventDraft() {
     }
 
-    private EventDraft(UUID eventId, String title, String venue, Instant startsAt, Instant endsAt, int capacity,
+    private EventDraft(UUID eventId, String title, String venue, Instant startsAt, Instant endsAt, SeatMap seatMap,
             Instant now) {
         this.id = UUID.randomUUID();
         this.eventId = eventId;
@@ -63,24 +72,35 @@ public class EventDraft {
         this.venue = venue;
         this.startsAt = startsAt;
         this.endsAt = endsAt;
-        this.capacity = capacity;
+        setSeatMap(seatMap);
         this.createdAt = now;
         this.updatedAt = now;
     }
 
     public static EventDraft of(UUID eventId, String title, String venue, Instant startsAt, Instant endsAt,
-            int capacity, Instant now) {
-        return new EventDraft(eventId, title, venue, startsAt, endsAt, capacity, now);
+            SeatMap seatMap, Instant now) {
+        return new EventDraft(eventId, title, venue, startsAt, endsAt, seatMap, now);
     }
 
-    public void updateContent(String title, String venue, Instant startsAt, Instant endsAt, int capacity,
+    public void updateContent(String title, String venue, Instant startsAt, Instant endsAt, SeatMap seatMap,
             Instant now) {
         this.title = title;
         this.venue = venue;
         this.startsAt = startsAt;
         this.endsAt = endsAt;
-        this.capacity = capacity;
+        setSeatMap(seatMap);
         this.updatedAt = now;
+    }
+
+    private void setSeatMap(SeatMap seatMap) {
+        this.seatRows = seatMap.csv();
+        this.seatsPerRow = seatMap.seatsPerRow();
+        this.capacity = seatMap.capacity();
+    }
+
+    /** The grid this revision would switch the event to. */
+    public SeatMap seatMap() {
+        return SeatMap.fromCsv(seatRows, seatsPerRow);
     }
 
     public UUID getId() {
@@ -109,6 +129,14 @@ public class EventDraft {
 
     public int getCapacity() {
         return capacity;
+    }
+
+    public String getSeatRows() {
+        return seatRows;
+    }
+
+    public int getSeatsPerRow() {
+        return seatsPerRow;
     }
 
     public long getVersion() {

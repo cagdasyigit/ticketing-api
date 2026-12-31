@@ -125,6 +125,12 @@ app:
     pending-ttl: 15m
     expiry-sweep-interval: PT1M
     max-seats-per-reservation: 5
+    # Default seat grid for events whose own request does not describe one:
+    # rows A-G with 30 seats each (A1 .. G30, 210 seats). An event copies the grid
+    # at creation and may override it per event.
+    seat-map:
+      rows: [A, B, C, D, E, F, G]
+      seats-per-row: 30
   idempotency:
     ttl: 24h
   seed:

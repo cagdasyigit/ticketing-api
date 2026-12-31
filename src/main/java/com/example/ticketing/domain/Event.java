@@ -8,6 +8,7 @@ import org.jspecify.annotations.Nullable;
 import com.example.ticketing.exception.BadRequestException;
 import com.example.ticketing.exception.ConflictException;
 import com.example.ticketing.exception.ErrorCode;
+import com.example.ticketing.seats.SeatMap;
 
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
@@ -52,6 +53,13 @@ public class Event {
     @Column(nullable = false)
     private int capacity;
 
+    /** Canonical comma separated seat row labels, e.g. {@code A,B,C}. */
+    @Column(name = "seat_rows", nullable = false, length = 200)
+    private String seatRows;
+
+    @Column(name = "seats_per_row", nullable = false)
+    private int seatsPerRow;
+
     @Column(nullable = false)
     private boolean published;
 
@@ -69,19 +77,16 @@ public class Event {
     private @Nullable Instant publishedAt;
 
     /**
-     * Seats held by PENDING and CONFIRMED reservations. Read-only from JPA's point
-     * of view:
-     * only the conditional claim/release queries on EventRepository change it, so a
-     * content
-     * edit can never overwrite the counter with a stale value.
+     * Seats held by PENDING and CONFIRMED reservations live in
+     * {@code reservation_seats}, one row per (event, seat). This entity only owns the
+     * grid those seats come from; {@code capacity} is stored as rows x seatsPerRow so
+     * list sorting and responses do not have to recompute it.
      */
-    @Column(name = "reserved_seats", nullable = false, insertable = false, updatable = false)
-    private int reservedSeats;
 
     protected Event() {
     }
 
-    private Event(UUID ownerId, String title, String venue, Instant startsAt, Instant endsAt, int capacity,
+    private Event(UUID ownerId, String title, String venue, Instant startsAt, Instant endsAt, SeatMap seatMap,
             Instant now) {
         this.id = UUID.randomUUID();
         this.ownerId = ownerId;
@@ -89,19 +94,19 @@ public class Event {
         this.venue = venue;
         this.startsAt = startsAt;
         this.endsAt = endsAt;
-        this.capacity = capacity;
+        setSeatMap(seatMap);
         this.published = false;
         this.createdAt = now;
         this.updatedAt = now;
     }
 
     public static Event draft(UUID ownerId, String title, String venue, Instant startsAt, Instant endsAt,
-            int capacity, Instant now) {
-        return new Event(ownerId, title, venue, startsAt, endsAt, capacity, now);
+            SeatMap seatMap, Instant now) {
+        return new Event(ownerId, title, venue, startsAt, endsAt, seatMap, now);
     }
 
     /** In-place edit, only legal while the event has never been published. */
-    public void updateContent(String title, String venue, Instant startsAt, Instant endsAt, int capacity,
+    public void updateContent(String title, String venue, Instant startsAt, Instant endsAt, SeatMap seatMap,
             Instant now) {
         if (published) {
             throw new IllegalStateException("A published event is edited through its draft");
@@ -110,7 +115,7 @@ public class Event {
         this.venue = venue;
         this.startsAt = startsAt;
         this.endsAt = endsAt;
-        this.capacity = capacity;
+        setSeatMap(seatMap);
         this.updatedAt = now;
     }
 
@@ -132,10 +137,21 @@ public class Event {
         this.venue = draft.getVenue();
         this.startsAt = draft.getStartsAt();
         this.endsAt = draft.getEndsAt();
-        this.capacity = draft.getCapacity();
+        setSeatMap(draft.seatMap());
         this.published = true;
         this.publishedAt = now;
         this.updatedAt = now;
+    }
+
+    private void setSeatMap(SeatMap seatMap) {
+        this.seatRows = seatMap.csv();
+        this.seatsPerRow = seatMap.seatsPerRow();
+        this.capacity = seatMap.capacity();
+    }
+
+    /** The grid this event sells seats from. */
+    public SeatMap seatMap() {
+        return SeatMap.fromCsv(seatRows, seatsPerRow);
     }
 
     private static void requireStartsInFuture(Instant now, Instant startsAt) {
@@ -172,12 +188,12 @@ public class Event {
         return capacity;
     }
 
-    public int getReservedSeats() {
-        return reservedSeats;
+    public String getSeatRows() {
+        return seatRows;
     }
 
-    public int seatsAvailable() {
-        return capacity - reservedSeats;
+    public int getSeatsPerRow() {
+        return seatsPerRow;
     }
 
     public boolean isPublished() {

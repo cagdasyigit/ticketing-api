@@ -2,6 +2,7 @@ package com.example.ticketing.security;
 
 import java.time.Duration;
 import java.time.Instant;
+import java.util.List;
 import java.util.Map;
 
 import org.junit.jupiter.api.BeforeEach;
@@ -154,7 +155,7 @@ class EventSecurityIT extends AbstractApiIT {
 
     private static Map<String, Object> payload(String title) {
         return Map.of("title", title, "venue", "Hall", "startsAt", STARTS_AT.toString(), "endsAt", ENDS_AT.toString(),
-                "capacity", 100);
+                "seatMap", Map.of("rows", List.of("A"), "seatsPerRow", 100));
     }
 
 }
